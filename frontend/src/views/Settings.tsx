@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState } from "react";
+import { api, notifyChanged, type Settings as SettingsT, type Tag } from "../api";
+
+export default function Settings() {
+  const [settings, setSettings] = useState<SettingsT | null>(null);
+  const [folder, setFolder] = useState("");
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const bookmarklet = useRef<HTMLAnchorElement>(null);
+
+  const loadTags = () => api.listTags().then(setTags);
+
+  useEffect(() => {
+    api.getSettings().then((s) => {
+      setSettings(s);
+      setFolder(s.obsidian_folder);
+    });
+    loadTags();
+  }, []);
+
+  const code = `javascript:(()=>{window.open('${window.location.origin}/save?url='+encodeURIComponent(location.href),'_blank')})()`;
+  // React refuses javascript: URLs in JSX, so set it directly.
+  useEffect(() => {
+    bookmarklet.current?.setAttribute("href", code);
+  }, [code]);
+
+  const save = async (patch: Parameters<typeof api.putSettings>[0]) => {
+    setErr("");
+    setMsg("");
+    try {
+      const s = await api.putSettings(patch);
+      setSettings(s);
+      setFolder(s.obsidian_folder);
+      setMsg("Saved.");
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+
+  const syncAll = async () => {
+    setSyncing(true);
+    setErr("");
+    setMsg("");
+    try {
+      const r = await api.syncObsidian();
+      setMsg(`Wrote ${r.written} file(s) to the Obsidian vault.`);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  if (!settings) return <div className="page muted">Loading…</div>;
+
+  return (
+    <div className="page narrow">
+      <h1>Settings</h1>
+
+      <section className="card stack">
+        <h2>Obsidian</h2>
+        <p className={settings.vault_available ? "ok" : "error"}>
+          {settings.vault_available
+            ? `Vault connected: ${settings.vault_path}`
+            : `Vault not found (${settings.vault_path}). Check OBSIDIAN_VAULT_PATH in your .env / docker-compose.yml.`}
+        </p>
+        <label className="field">
+          <span>Folder for highlight files (inside the vault)</span>
+          <div className="row gap">
+            <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="e.g. Sources/yiome" />
+            <button className="btn" onClick={() => save({ obsidian_folder: folder })} disabled={folder === settings.obsidian_folder}>
+              Save
+            </button>
+          </div>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.obsidian_auto_sync} onChange={(e) => save({ obsidian_auto_sync: e.target.checked })} />
+          Write automatically when a highlight is added, changed or deleted
+        </label>
+        <p className="muted small">
+          Each document gets a <code>Title.md</code> file that yiome manages. Edits you make in those files are overwritten on the next sync; keep your own
+          notes in a separate file and link with <code>![[Title]]</code> or <code>[[Title#^yiome-h12]]</code>.
+        </p>
+        <div>
+          <button className="btn primary" onClick={syncAll} disabled={syncing || !settings.vault_available}>
+            {syncing ? "Writing…" : "Sync everything now"}
+          </button>
+        </div>
+        {msg && <p className="ok">{msg}</p>}
+        {err && <p className="error">{err}</p>}
+      </section>
+
+      <section className="card stack">
+        <h2>Save from the browser</h2>
+        <p>
+          Drag this link to your bookmarks bar. Click it on any page to save that page to yiome (YouTube videos and PDF links work
+          too).
+        </p>
+        <p>
+          <a ref={bookmarklet} className="btn bookmarklet" onClick={(e) => e.preventDefault()}>
+            + Save to yiome
+          </a>
+        </p>
+      </section>
+
+      <section className="card stack">
+        <h2>Tags</h2>
+        {tags.length === 0 && <p className="muted">No tags yet.</p>}
+        <ul className="tag-admin">
+          {tags.map((t) => (
+            <li key={t.id} className="row between">
+              <span>
+                #{t.name} <span className="muted small">({t.document_count} documents, {t.highlight_count} highlights)</span>
+              </span>
+              <span className="row gap">
+                <button
+                  className="btn small"
+                  onClick={async () => {
+                    const name = prompt("New tag name (using an existing tag's name merges the two):", t.name);
+                    if (!name || name === t.name) return;
+                    await api.renameTag(t.id, name);
+                    await loadTags();
+                    notifyChanged();
+                  }}
+                >
+                  Rename
+                </button>
+                <button
+                  className="btn small danger"
+                  onClick={async () => {
+                    if (!confirm(`Remove #${t.name} from everything?`)) return;
+                    await api.deleteTag(t.id);
+                    await loadTags();
+                    notifyChanged();
+                  }}
+                >
+                  Delete
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

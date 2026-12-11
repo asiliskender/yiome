@@ -1,0 +1,19 @@
+services:
+  yiome:
+    build: .
+    image: yiome:latest
+    container_name: yiome
+    restart: unless-stopped
+    ports:
+      # Only reachable from this machine.
+      - "127.0.0.1:${YIOME_PORT:-8787}:8000"
+    environment:
+      # Folder inside the vault that highlights are written to (can also be changed in Settings).
+      OBSIDIAN_FOLDER: ${OBSIDIAN_FOLDER:-yiome}
+      # Preferred transcript languages for YouTube videos, in order.
+      TRANSCRIPT_LANGUAGES: ${TRANSCRIPT_LANGUAGES:-tr,en}
+      # Shown in Settings so you can tell which vault is mounted.
+      OBSIDIAN_VAULT_HOST_PATH: ${OBSIDIAN_VAULT_PATH:-./vault}
+    volumes:
+      - ./data:/data
+      - ${OBSIDIAN_VAULT_PATH:-./vault}:/vault
