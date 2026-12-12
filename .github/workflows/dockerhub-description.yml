@@ -1,11 +1,11 @@
-# README-only changes don't make a release (see release.yml), so keep the
-# Docker Hub page in step with the README here.
+# Keeps the Docker Hub page ("Overview") in step with DOCKERHUB.md.
+# Docker Hub needs a token with Read, Write & Delete access for this.
 name: Docker Hub description
 
 on:
   push:
     branches: [main]
-    paths: [README.md]
+    paths: [DOCKERHUB.md, .github/workflows/dockerhub-description.yml]
   workflow_dispatch:
 
 permissions:
@@ -31,5 +31,4 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/yiome
           short-description: Read-later and highlighting app that runs on your computer, with optional Obsidian export.
-          readme-filepath: ./README.md
-          enable-url-completion: true
+          readme-filepath: ./DOCKERHUB.md

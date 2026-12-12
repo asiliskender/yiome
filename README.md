@@ -13,21 +13,48 @@
 A read-later and highlighting app that runs on your own computer. Save articles, PDFs, YouTube videos and RSS feeds, highlight and annotate them, and (optionally) have every highlight written to your Obsidian vault. Your library stays on your machine.
 
 <p align="center">
-  <img src="docs/screenshot-library.png" alt="The library: saved articles, a PDF and a video as cards, with feeds and tags in the sidebar" width="49%">
-  <img src="docs/screenshot-reader.png" alt="The reader: an article with highlights in three colors and notes in the side panel" width="49%">
+  <img src="docs/screenshot-library.png" alt="yiome's library: saved articles, a PDF and a YouTube video as cards, with RSS feeds and tags in the sidebar">
 </p>
 
 ## Features
 
-- **Save anything:** web articles (clean reader view), PDFs (upload or link), YouTube videos (player + transcript).
-- **Highlight and quote:** select text, pick one of five colors, add a note and tags. Copy any highlight as a formatted quote with its source. Shortcuts: `H` highlight, `N` highlight + note.
-- **RSS feeds:** subscribe to blogs and newsletters (a site address is enough; yiome finds the feed). New posts land in Feed, apart from your library; save the ones worth keeping with one click, or by highlighting them. Feeds refresh every hour, full text is fetched when the feed only has a teaser, and OPML import/export moves subscriptions between readers.
-- **Videos:** highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump there, or add a note at the current moment.
-- **PDFs:** rendered with pdf.js; highlights sit on the page and keep the page number.
-- **Organize:** Inbox / Archive, favorites, tags on documents and on highlights, reading progress.
-- **Search and filter:** full-text search over titles, content, authors, highlights and notes; filter by type, tag, status and highlight color.
-- **Obsidian (optional):** one Markdown file per document in a vault folder you choose, updated whenever highlights change.
-- **Bookmarklet:** save the page you're on with one click (Settings → Save from the browser).
+### Save anything
+
+Web articles open in a clean reader view, without ads or menus. PDFs can be uploaded or saved from a link, and YouTube videos come with their player and transcript. Save from the **+** button in yiome, or with one click from any page using the bookmarklet (Settings → Save from the browser).
+
+### Highlight and quote
+
+Select text and pick one of five colors, then add a note and tags. Every highlight is listed next to the text, and you can copy any of them as a formatted quote with its source. Shortcuts: `H` highlight, `N` highlight + note.
+
+<img src="docs/screenshot-reader.png" alt="Reading an article: passages highlighted in blue, yellow and green, with their notes in the panel on the right">
+
+### Videos
+
+Highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump to that moment, or add a note at the current moment.
+
+<img src="docs/screenshot-video.png" alt="A YouTube video with its transcript below; a highlighted line shows its timestamp in the panel on the right">
+
+### PDFs
+
+PDFs are rendered page by page; highlights sit on the page and keep the page number.
+
+<img src="docs/screenshot-pdf.png" alt="A research paper open as a PDF, with a highlighted sentence in the abstract and its page number in the panel on the right">
+
+### RSS feeds
+
+Subscribe to blogs and newsletters; a site address is enough, yiome finds the feed. New posts land in **Feed**, apart from your library. Save the ones worth keeping with one click, or by highlighting them. Feeds refresh every hour, the full text is fetched when a feed only has a teaser, and OPML import/export moves your subscriptions between readers.
+
+<img src="docs/screenshot-feed.png" alt="The Feed page: new posts from subscribed blogs as cards, with New, Seen and All tabs">
+
+### Search, filter and organize
+
+Full-text search over titles, content, authors, highlights and notes. Filter by type, tag, status and highlight color. Keep documents in **Inbox** or **Archive**, star favorites, tag documents and highlights, and pick up where you stopped reading. All your highlights from every source are on one page.
+
+<img src="docs/screenshot-highlights.png" alt="The Highlights page: highlights from articles, a video and a PDF with their notes, filters for tags, sources and colors, and a Copy button on each">
+
+### Obsidian (optional)
+
+yiome can write one Markdown file per document into a folder of your Obsidian vault and update it whenever highlights change. See [Obsidian output](#obsidian-output) for what the files look like.
 
 ## Getting started
 
@@ -190,6 +217,10 @@ docker start yiome
 
 ## Obsidian output
 
+Turn it on in **Settings** once a vault is connected (see [Optional: send your highlights to Obsidian](#optional-send-your-highlights-to-obsidian)):
+
+<img src="docs/screenshot-obsidian.png" alt="The Obsidian sync settings: vault connected, the folder for highlight files, automatic writing and a Sync everything now button" width="560">
+
 Each document with highlights becomes one Markdown file, sorted into a subfolder by type:
 
 ```
@@ -265,21 +296,22 @@ cd frontend && npm test             # frontend helpers
 
 1. Make a branch, commit, push, and open a pull request.
 2. GitHub runs the checks: backend tests, frontend tests and build, a Docker build that must start and answer, and a check of the PR title.
-3. Merge with **Squash and merge**. The PR title becomes the commit on `main` and decides the version:
+3. Merge with **Squash and merge**. The PR title becomes the commit on `main` and decides whether a new version comes out:
 
    | PR title starts with | Example | Version change |
    | --- | --- | --- |
-   | `fix:` (or `docs:`, `chore:`, anything else) | `fix: keep scroll position` | 0.4.1 → 0.4.**2** |
+   | `fix:` | `fix: keep scroll position` | 0.4.1 → 0.4.**2** |
    | `feat:` | `feat: add RSS feeds` | 0.4.1 → 0.**5**.0 |
    | `feat!:` or `BREAKING CHANGE` in the description | `feat!: new data format` | 0.4.1 → **1**.0.0 |
+   | `docs:`, `chore:`, `ci:`, `test:`, `refactor:`, `style:`, `perf:`, `build:` | `docs: new screenshots` | none |
 
-4. On `main` the Release workflow runs the checks again, tags the commit (`v0.5.0`), publishes a GitHub release with notes, and pushes the image for Intel and ARM as `0.5.0`, `0.5` and `latest`.
+4. On `main` the Release workflow runs the checks again. For a new version it tags the commit (`v0.5.0`), publishes a GitHub release with notes, and pushes the image for Intel and ARM as `0.5.0`, `0.5` and `latest`.
 
-Changes that only touch `*.md`, `docs/` or `LICENSE` don't make a release.
+The Docker Hub page shows [`DOCKERHUB.md`](DOCKERHUB.md), a short version of this README; it is updated whenever that file changes.
 
 One-time setup in the GitHub repository (Settings → Secrets and variables → Actions):
 
 - `DOCKERHUB_USERNAME`: your Docker Hub user name (a variable or a secret),
-- secret `DOCKERHUB_TOKEN`: a Docker Hub access token (Docker Hub → Account settings → Personal access tokens). Read & Write is enough to push images; to also keep the Docker Hub page's description in step with this README, give it Read, Write & Delete.
+- secret `DOCKERHUB_TOKEN`: a Docker Hub access token (Docker Hub → Account settings → Personal access tokens). Read & Write is enough to push images; to also update the Docker Hub page from `DOCKERHUB.md`, it needs Read, Write & Delete.
 
 Stack: FastAPI, SQLite with FTS5, readability-lxml, pypdf, youtube-transcript-api; React, Vite, TypeScript and pdf.js.
