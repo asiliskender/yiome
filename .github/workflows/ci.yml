@@ -21,7 +21,16 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch SHA-256 repositories yet (actions/checkout#1843), so check out by hand.
+      - name: Check out
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "$REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %s'
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -37,7 +46,16 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch SHA-256 repositories yet (actions/checkout#1843), so check out by hand.
+      - name: Check out
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "$REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %s'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -51,7 +69,16 @@ jobs:
     name: Docker image builds
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch SHA-256 repositories yet (actions/checkout#1843), so check out by hand.
+      - name: Check out
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "$REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %s'
       - uses: docker/setup-buildx-action@v3
       - name: Build (not pushed)
         uses: docker/build-push-action@v6
