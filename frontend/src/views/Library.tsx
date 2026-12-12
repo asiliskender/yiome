@@ -215,7 +215,7 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
           {!params.get("kind") && (
             <select aria-label="Type" value={kind ?? ""} onChange={(e) => setParam("kind", e.target.value || null)}>
               <option value="">All types</option>
-              {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
+              {(["article", "pdf", "video"] as Kind[]).map((k) => (
                 <option key={k} value={k}>
                   {KIND_LABEL[k]}
                 </option>

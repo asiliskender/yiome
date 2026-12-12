@@ -4,14 +4,13 @@ import { api, notifyChanged } from "../api";
 import Modal from "./Modal";
 import TagInput from "./TagInput";
 
-type Tab = "url" | "pdf" | "note";
+type Tab = "url" | "pdf";
 
 export default function AddDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("url");
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -26,11 +25,9 @@ export default function AddDialog({ onClose }: { onClose: () => void }) {
       if (tab === "url") {
         if (!url.trim()) throw new Error("Enter a link.");
         id = (await api.saveUrl(url.trim(), tags)).id;
-      } else if (tab === "pdf") {
+      } else {
         if (!file) throw new Error("Choose a PDF file.");
         id = (await api.uploadPdf(file, tags)).id;
-      } else {
-        id = (await api.createNote(title.trim(), "", tags)).id;
       }
       notifyChanged();
       onClose();
@@ -59,7 +56,6 @@ export default function AddDialog({ onClose }: { onClose: () => void }) {
           [
             ["url", "Link"],
             ["pdf", "Upload PDF"],
-            ["note", "New note"],
           ] as [Tab, string][]
         ).map(([t, label]) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
@@ -99,13 +95,6 @@ export default function AddDialog({ onClose }: { onClose: () => void }) {
           >
             <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
             {file ? <strong>{file.name}</strong> : <span>Drop a PDF here or click to choose one</span>}
-          </label>
-        )}
-
-        {tab === "note" && (
-          <label className="field">
-            <span>Title</span>
-            <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Untitled note" />
           </label>
         )}
 

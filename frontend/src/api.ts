@@ -133,8 +133,6 @@ export const api = {
     fd.append("tags", tags.join(","));
     return req<{ id: number; existing: boolean }>("/api/documents/pdf", { method: "POST", body: fd });
   },
-  createNote: (title: string, content: string, tags: string[]) =>
-    req<{ id: number }>("/api/documents/note", { method: "POST", body: json({ title, content, tags }) }),
   updateDocument: (
     id: number,
     patch: Partial<{ title: string; author: string; status: Status; favorite: boolean; progress: number; content: string; tags: string[] }>,

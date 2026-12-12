@@ -1,4 +1,4 @@
-import { FileText, Hash, Highlighter, Keyboard, Library, Newspaper, PlayCircle, Plus, Settings, Star, StickyNote } from "lucide-react";
+import { FileText, Hash, Highlighter, Keyboard, Library, Newspaper, PlayCircle, Plus, Settings, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { api, type Tag } from "../api";
@@ -61,7 +61,6 @@ export default function Sidebar({ onAdd, onHelp }: Props) {
         {item("/?kind=article", "Articles", Newspaper)}
         {item("/?kind=pdf", "PDFs", FileText)}
         {item("/?kind=video", "Videos", PlayCircle)}
-        {item("/?kind=note", "Notes", StickyNote)}
 
         <div className="nav-section">Tags</div>
         {tags.length === 0 && <div className="nav-empty">Tags you add show up here</div>}

@@ -8,7 +8,7 @@ A self-hosted read-later and highlighting app that runs locally in Docker. Save 
 
 ## Features
 
-- **Save anything:** web articles (clean reader view), PDFs (upload or link), YouTube videos (player + transcript) and your own Markdown notes.
+- **Save anything:** web articles (clean reader view), PDFs (upload or link), YouTube videos (player + transcript).
 - **Highlight and quote:** select text, pick one of five colors, add a note and tags. Copy any highlight as a formatted quote with its source. Shortcuts: `H` highlight, `N` highlight + note.
 - **Videos:** highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump there, or add a note at the current moment.
 - **PDFs:** rendered with pdf.js; highlights sit on the page and keep the page number.

@@ -68,12 +68,6 @@ class UrlIn(BaseModel):
     tags: list[str] = []
 
 
-class NoteIn(BaseModel):
-    title: str = ""
-    content: str = ""
-    tags: list[str] = []
-
-
 class DocumentPatch(BaseModel):
     title: str | None = None
     author: str | None = None
@@ -290,14 +284,6 @@ async def upload_pdf(file: UploadFile = File(...), tags: str = Form("")):
         raise HTTPException(422, str(exc)) from exc
     with db.tx() as conn:
         doc_id = _insert(conn, ex, [t for t in tags.split(",") if t.strip()], _save_pdf(data))
-    return {"id": doc_id, "existing": False}
-
-
-@app.post("/api/documents/note", status_code=201)
-def create_note(body: NoteIn):
-    ex = extract.Extracted(kind="note", title=body.title.strip() or "Untitled note", content_text=body.content)
-    with db.tx() as conn:
-        doc_id = _insert(conn, ex, body.tags)
     return {"id": doc_id, "existing": False}
 
 
