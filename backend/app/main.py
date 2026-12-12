@@ -6,14 +6,15 @@ import asyncio
 import json
 import os
 import re
+import secrets
 import sqlite3
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import db, extract, feeds, obsidian
@@ -69,6 +70,17 @@ async def lifespan(_: FastAPI):
     db.init_db()
     with db.tx() as conn:
         obsidian.migrate_settings(conn)
+        # Files used to sit side by side; move them into the per-type folders once.
+        if db.get_settings(conn).get("obsidian_layout") != "by-type":
+            if db.get_settings(conn).get("obsidian_enabled") == "1" and obsidian.vault_available():
+                try:
+                    obsidian.sync_all(conn)
+                except (obsidian.ObsidianError, OSError) as exc:
+                    print(f"[yiome] Could not reorganize Obsidian files: {exc}")
+            db.set_setting(conn, "obsidian_layout", "by-type")
+        # Secret that lets the bookmarklet save from other sites (see /api/bookmarklet).
+        if not db.get_settings(conn).get("bookmarklet_token"):
+            db.set_setting(conn, "bookmarklet_token", secrets.token_urlsafe(18))
     _migrate_content()
     task = asyncio.create_task(_feed_loop()) if feeds.REFRESH_MINUTES > 0 else None
     yield
@@ -293,6 +305,10 @@ def list_documents(
 
 @app.post("/api/documents/url", status_code=201)
 def save_url(body: UrlIn):
+    with db.tx() as conn:  # already saved under this exact address: skip the download
+        known = conn.execute("SELECT id FROM documents WHERE url = ? AND in_library = 1", (body.url.strip(),)).fetchone()
+        if known:
+            return {"id": known["id"], "existing": True}
     try:
         ex = extract.fetch_url(body.url.strip())
     except extract.ExtractError as exc:
@@ -309,6 +325,45 @@ def save_url(body: UrlIn):
         file_name = _save_pdf(ex.pdf_bytes) if ex.pdf_bytes else None
         doc_id = _insert(conn, ex, body.tags, file_name)
     return {"id": doc_id, "existing": False}
+
+
+# The bookmarklet runs on other websites and saves in the background with fetch().
+# Browsers only let it read the answer when CORS allows it, so this one endpoint
+# allows any origin, and requires the secret token embedded in the bookmarklet
+# instead. The body is sent as text/plain so no CORS preflight is needed.
+BOOKMARKLET_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Private-Network": "true",
+}
+
+
+@app.options("/api/bookmarklet")
+def bookmarklet_preflight():
+    return Response(status_code=204, headers=BOOKMARKLET_HEADERS)
+
+
+@app.post("/api/bookmarklet")
+async def bookmarklet_save(request: Request):
+    def answer(status: int, body: dict) -> JSONResponse:
+        return JSONResponse(body, status_code=status, headers=BOOKMARKLET_HEADERS)
+
+    try:
+        data = json.loads(await request.body())
+        url, token = str(data["url"]), str(data["token"])
+    except (ValueError, KeyError, TypeError):
+        return answer(400, {"detail": "Bad request."})
+    with db.tx() as conn:
+        expected = db.get_settings(conn).get("bookmarklet_token", "")
+    if not expected or not secrets.compare_digest(token, expected):
+        return answer(403, {"detail": "This bookmark is out of date. Add it again from yiome's Settings."})
+    try:
+        result = await asyncio.to_thread(save_url, UrlIn(url=url))
+    except HTTPException as exc:
+        return answer(exc.status_code, {"detail": exc.detail})
+    # Deliberately no title or content: the page that ran the bookmarklet can read this answer.
+    return answer(201, {"ok": True, "existing": result["existing"]})
 
 
 @app.post("/api/documents/pdf", status_code=201)
@@ -664,7 +719,17 @@ def rename_feed(feed_id: int, body: FeedPatch):
     with db.tx() as conn:
         _get_feed(conn, feed_id)
         conn.execute("UPDATE feeds SET title = ? WHERE id = ?", (body.title.strip(), feed_id))
+        _sync_feed_docs(conn, feed_id)  # their Obsidian files live in a folder named after the feed
         return _get_feed(conn, feed_id)
+
+
+def _sync_feed_docs(conn: sqlite3.Connection, feed_id: int) -> list[int]:
+    ids = [r["id"] for r in conn.execute(
+        "SELECT DISTINCT d.id FROM documents d JOIN highlights h ON h.document_id = d.id WHERE d.feed_id = ?", (feed_id,)
+    )]
+    for doc_id in ids:
+        _sync(conn, doc_id)
+    return ids
 
 
 @app.delete("/api/feeds/{feed_id}", status_code=204)
@@ -676,8 +741,14 @@ def delete_feed(feed_id: int):
             "SELECT id, file_name FROM documents WHERE feed_id = ? AND in_library = 0", (feed_id,)
         ).fetchall()
         conn.executemany("DELETE FROM documents WHERE id = ?", [(r["id"],) for r in rows])
+        kept = [r["id"] for r in conn.execute(
+            "SELECT DISTINCT document_id AS id FROM highlights h JOIN documents d ON d.id = h.document_id WHERE d.feed_id = ?",
+            (feed_id,),
+        )]
         conn.execute("UPDATE documents SET feed_id = NULL WHERE feed_id = ?", (feed_id,))
         conn.execute("DELETE FROM feeds WHERE id = ?", (feed_id,))
+        for doc_id in kept:  # their Obsidian files move from Feeds/<feed> to Articles etc.
+            _sync(conn, doc_id)
     db.remove_files([r["file_name"] for r in rows])
 
 
@@ -699,6 +770,7 @@ def _settings_out(conn: sqlite3.Connection) -> dict:
         "obsidian_folder": s["obsidian_folder"],
         "obsidian_auto_sync": s["obsidian_auto_sync"] == "1",
         "obsidian_enabled": s["obsidian_enabled"] == "1",
+        "bookmarklet_token": s.get("bookmarklet_token", ""),
         "vault_available": obsidian.vault_available(),
         "vault_path": os.environ.get("OBSIDIAN_VAULT_HOST_PATH") or str(obsidian.VAULT_DIR),
     }

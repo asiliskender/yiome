@@ -223,13 +223,6 @@ kbd {
   border-radius: 3px;
   object-fit: contain;
 }
-.nav-icon.star {
-  color: #f5b301;
-  fill: #f5b301;
-}
-.nav-item.active .nav-icon.star {
-  color: #f5b301;
-}
 .nav-item.as-button {
   width: 100%;
   border: none;
@@ -1955,4 +1948,17 @@ mark.hl.flash {
 .switch input:focus-visible + span {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The bookmarklet's fallback window: just a confirmation. */
+.save-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--bg);
+  font-size: 15px;
+  text-align: center;
 }

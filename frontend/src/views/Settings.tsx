@@ -1,6 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, copyToClipboard, notifyChanged, type Settings as SettingsT, type Tag } from "../api";
 
+/**
+ * The bookmarklet saves the current page in the background and shows a small
+ * notice on the page. Chrome asks once per site before a page may reach
+ * localhost. If that is refused, or a site forbids requests to other addresses
+ * (its Content-Security-Policy), it falls back to a small window that saves the
+ * page and closes itself; when the browser blocks that pop-up, the notice
+ * becomes a button that opens it.
+ */
+function bookmarkletCode(origin: string, token: string): string {
+  const js = `(()=>{const Y=${JSON.stringify(origin)},T=${JSON.stringify(token)},u=location.href;\
+const n=document.createElement('div');n.textContent='Saving to yiome…';\
+n.style.cssText='position:fixed;z-index:2147483647;top:16px;right:16px;padding:10px 14px;background:rgb(24,24,27);color:white;font:14px/1.4 system-ui,sans-serif;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.3)';\
+document.documentElement.appendChild(n);const done=m=>{n.textContent=m;setTimeout(()=>n.remove(),2500)};\
+const open=()=>window.open(Y+'/save?close=1&url='+encodeURIComponent(u),'yiome','width=420,height=200');\
+const pop=()=>{if(open()){n.remove();return}n.textContent='Click here to save to yiome';n.style.cursor='pointer';n.onclick=()=>{n.remove();open()};setTimeout(()=>n.remove(),10000)};\
+fetch(Y+'/api/bookmarklet',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({url:u,token:T})})\
+.then(r=>r.json().then(j=>r.ok?done(j.existing?'Already in yiome ✓':'Saved to yiome ✓'):done('yiome: '+(j.detail||r.status))),pop)})()`;
+  return `javascript:${js}`;
+}
+
 export default function Settings() {
   const [settings, setSettings] = useState<SettingsT | null>(null);
   const [folder, setFolder] = useState("");
@@ -20,7 +40,7 @@ export default function Settings() {
     loadTags();
   }, []);
 
-  const code = `javascript:(()=>{window.open('${window.location.origin}/save?url='+encodeURIComponent(location.href),'_blank')})()`;
+  const code = settings ? bookmarkletCode(window.location.origin, settings.bookmarklet_token) : "";
   // React refuses javascript: URLs in JSX, so set it on the element directly. A callback ref
   // runs when the link actually mounts, which is after settings have loaded.
   const bookmarklet = useCallback((el: HTMLAnchorElement | null) => el?.setAttribute("href", code), [code]);
@@ -124,8 +144,14 @@ export default function Settings() {
       <section className="card stack">
         <h2>Save from the browser</h2>
         <p>
-          Add this button to your browser's bookmarks bar. Then, on any page you want to keep, click the bookmark and the page is saved
-          to yiome (YouTube videos and PDF links work too).
+          Add this button to your browser's bookmarks bar. Then, on any page you want to keep, click the bookmark: the page is saved to
+          yiome in the background and a small “Saved to yiome” notice appears (YouTube videos and PDF links work too). If you added
+          the button before, add it again: older versions opened a new window.
+        </p>
+        <p className="muted small">
+          The first time you use it on a site, Chrome asks whether the site may access devices on your local network: choose{" "}
+          <strong>Allow</strong>, because that's how the page reaches yiome on your computer. Where saving in the background isn't
+          possible, a small window saves the page and closes itself.
         </p>
         <ol className="steps">
           <li>

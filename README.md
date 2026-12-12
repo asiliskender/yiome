@@ -149,7 +149,18 @@ Data then lives in `./data` next to the code.
 
 ## Obsidian output
 
-Each document with highlights becomes `<folder>/<Title>.md`:
+Each document with highlights becomes one Markdown file, sorted into a subfolder by type:
+
+```
+yiome/                     ← the folder you chose in Settings
+├── Articles/
+├── PDFs/
+├── Videos/
+└── Feeds/
+    └── <feed name>/       ← posts you saved from an RSS feed
+```
+
+A file looks like this:
 
 ```markdown
 ---

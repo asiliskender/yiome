@@ -177,7 +177,7 @@ export default function Sidebar({ onAdd, onHelp, onCollapse }: Props) {
         </button>
         {open.pinned && (
           <Link to="/?favorite=1" className={`nav-item top${active("/?favorite=1") ? " active" : ""}`}>
-            <Star className="nav-icon star" size={18} strokeWidth={1.5} aria-hidden />
+            {big(Star)}
             <span className="nav-label">Favorites</span>
           </Link>
         )}

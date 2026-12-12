@@ -109,6 +109,8 @@ export interface Settings {
   obsidian_auto_sync: boolean;
   /** Master switch: nothing is written to the vault while this is off. */
   obsidian_enabled: boolean;
+  /** Secret embedded in the bookmarklet so it can save from other sites. */
+  bookmarklet_token: string;
   vault_available: boolean;
   vault_path: string;
 }

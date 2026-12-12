@@ -14,6 +14,16 @@ from . import db
 VAULT_DIR = Path(os.environ.get("OBSIDIAN_VAULT_DIR", "/vault"))
 
 KIND_LABELS = {"article": "article", "pdf": "pdf", "video": "video", "note": "note"}
+# Files are sorted into a subfolder per type; items saved from RSS go under Feeds/<feed>.
+KIND_FOLDERS = {"article": "Articles", "pdf": "PDFs", "video": "Videos", "note": "Notes"}
+
+
+def category_folder(conn: sqlite3.Connection, doc: sqlite3.Row) -> str:
+    if doc["feed_id"]:
+        feed = conn.execute("SELECT title, url FROM feeds WHERE id = ?", (doc["feed_id"],)).fetchone()
+        if feed:
+            return f"Feeds/{safe_filename(feed['title'] or feed['url'], 'Feed')}"
+    return KIND_FOLDERS.get(doc["kind"], "Other")
 
 
 class ObsidianError(Exception):
@@ -142,6 +152,16 @@ def _remove(rel: str | None, doc_id: int) -> None:
     path = VAULT_DIR / rel
     if path.is_file() and _is_ours(path, doc_id):
         path.unlink()
+        # Tidy up yiome's own type/feed folders once empty; never touch other folders.
+        # (rmdir also refuses to remove a folder that still has anything in it.)
+        parent = path.parent
+        ours = set(KIND_FOLDERS.values()) | {"Feeds", "Other"}
+        while VAULT_DIR in parent.parents and (parent.name in ours or parent.parent.name == "Feeds"):
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+            parent = parent.parent
 
 
 def migrate_settings(conn: sqlite3.Connection) -> None:
@@ -179,7 +199,8 @@ def sync_document(conn: sqlite3.Connection, doc_id: int, force: bool = False) ->
         return None
 
     folder = clean_folder(settings.get("obsidian_folder", "yiome"))
-    target_dir = VAULT_DIR / folder if folder else VAULT_DIR
+    base_dir = VAULT_DIR / folder if folder else VAULT_DIR
+    target_dir = base_dir / category_folder(conn, doc)
     target_dir.mkdir(parents=True, exist_ok=True)
 
     base = safe_filename(doc["title"], f"yiome {doc_id}")
