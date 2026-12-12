@@ -111,7 +111,7 @@ kbd {
 /* ---------- layout ---------- */
 .app {
   display: grid;
-  grid-template-columns: 248px 1fr;
+  grid-template-columns: 232px 1fr;
   height: 100%;
 }
 .main {

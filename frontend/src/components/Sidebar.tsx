@@ -123,7 +123,7 @@ export default function Sidebar({ onAdd, onHelp, onCollapse }: Props) {
     <aside className="sidebar">
       <div className="sidebar-top">
         <Link to="/" className="brand" aria-label="yiome home">
-          <PixelLogo size={5} />
+          <PixelLogo size={4} />
         </Link>
         <div className="sidebar-top-actions">
           <button className="icon-btn ghost" onClick={onCollapse} title="Hide sidebar ([)" aria-label="Hide sidebar">
