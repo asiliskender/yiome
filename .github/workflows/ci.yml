@@ -23,6 +23,7 @@ jobs:
     steps:
       # actions/checkout can't fetch SHA-256 repositories yet (actions/checkout#1843), so check out by hand.
       - name: Check out
+        working-directory: ${{ github.workspace }}
         env:
           REF: ${{ github.ref }}
         run: |
@@ -48,6 +49,7 @@ jobs:
     steps:
       # actions/checkout can't fetch SHA-256 repositories yet (actions/checkout#1843), so check out by hand.
       - name: Check out
+        working-directory: ${{ github.workspace }}
         env:
           REF: ${{ github.ref }}
         run: |
@@ -71,6 +73,7 @@ jobs:
     steps:
       # actions/checkout can't fetch SHA-256 repositories yet (actions/checkout#1843), so check out by hand.
       - name: Check out
+        working-directory: ${{ github.workspace }}
         env:
           REF: ${{ github.ref }}
         run: |
