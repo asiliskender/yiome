@@ -144,9 +144,20 @@ def _remove(rel: str | None, doc_id: int) -> None:
         path.unlink()
 
 
+def migrate_settings(conn: sqlite3.Connection) -> None:
+    """Obsidian sync became a setting later. Keep it on where a vault was already in use."""
+    if conn.execute("SELECT 1 FROM settings WHERE key = 'obsidian_enabled'").fetchone():
+        return
+    db.set_setting(conn, "obsidian_enabled", "1" if vault_available() else "0")
+
+
 def sync_document(conn: sqlite3.Connection, doc_id: int, force: bool = False) -> str | None:
     """Write (or remove) the vault file for one document. Returns the relative path written."""
     settings = db.get_settings(conn)
+    if settings.get("obsidian_enabled") != "1":
+        if force:
+            raise ObsidianError("Obsidian sync is turned off. Turn it on in Settings.")
+        return None
     if not force and settings.get("obsidian_auto_sync") != "1":
         return None
     if not vault_available():

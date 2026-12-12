@@ -67,6 +67,8 @@ async def _feed_loop() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
+    with db.tx() as conn:
+        obsidian.migrate_settings(conn)
     _migrate_content()
     task = asyncio.create_task(_feed_loop()) if feeds.REFRESH_MINUTES > 0 else None
     yield
@@ -112,6 +114,7 @@ class HighlightPatch(BaseModel):
 class SettingsIn(BaseModel):
     obsidian_folder: str | None = None
     obsidian_auto_sync: bool | None = None
+    obsidian_enabled: bool | None = None
 
 
 class TagPatch(BaseModel):
@@ -695,6 +698,7 @@ def _settings_out(conn: sqlite3.Connection) -> dict:
     return {
         "obsidian_folder": s["obsidian_folder"],
         "obsidian_auto_sync": s["obsidian_auto_sync"] == "1",
+        "obsidian_enabled": s["obsidian_enabled"] == "1",
         "vault_available": obsidian.vault_available(),
         "vault_path": os.environ.get("OBSIDIAN_VAULT_HOST_PATH") or str(obsidian.VAULT_DIR),
     }
@@ -716,6 +720,15 @@ def put_settings(body: SettingsIn):
                 raise HTTPException(422, str(exc)) from exc
         if body.obsidian_auto_sync is not None:
             db.set_setting(conn, "obsidian_auto_sync", "1" if body.obsidian_auto_sync else "0")
+        if body.obsidian_enabled is not None:
+            turned_on = body.obsidian_enabled and db.get_settings(conn)["obsidian_enabled"] != "1"
+            db.set_setting(conn, "obsidian_enabled", "1" if body.obsidian_enabled else "0")
+            # Catch up on highlights made while sync was off.
+            if turned_on and obsidian.vault_available():
+                try:
+                    obsidian.sync_all(conn)
+                except (obsidian.ObsidianError, OSError) as exc:
+                    print(f"[yiome] Obsidian sync failed: {exc}")
         return _settings_out(conn)
 
 

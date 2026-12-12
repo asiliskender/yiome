@@ -59,8 +59,23 @@ export default function Settings() {
       <h1>Settings</h1>
 
       <section className="card stack">
-        <h2>Obsidian</h2>
-        {!settings.vault_available ? (
+        <div className="row between">
+          <h2>Obsidian sync</h2>
+          <label className="switch" title={settings.obsidian_enabled ? "Turn Obsidian sync off" : "Turn Obsidian sync on"}>
+            <input
+              type="checkbox"
+              checked={settings.obsidian_enabled}
+              onChange={(e) => save({ obsidian_enabled: e.target.checked })}
+              aria-label="Obsidian sync"
+            />
+            <span />
+          </label>
+        </div>
+        {!settings.obsidian_enabled ? (
+          <p className="muted">
+            Off. Turn it on to write every document's highlights as Markdown files into your Obsidian vault. yiome works the same either way.
+          </p>
+        ) : !settings.vault_available ? (
           <div className="share-help stack">
             <p>
               Optional. yiome can write every document's highlights as Markdown files into your Obsidian vault. To turn this on, mount your

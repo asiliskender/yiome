@@ -137,6 +137,7 @@ END;
 DEFAULT_SETTINGS = {
     "obsidian_folder": os.environ.get("OBSIDIAN_FOLDER", "yiome"),
     "obsidian_auto_sync": "1",
+    "obsidian_enabled": "0",
 }
 
 
@@ -173,6 +174,8 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         _add_columns(conn)
         for key, value in DEFAULT_SETTINGS.items():
+            if key == "obsidian_enabled":
+                continue  # decided by obsidian.migrate_settings on first start
             conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (key, value))
         conn.commit()
     finally:

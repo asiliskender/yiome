@@ -107,6 +107,8 @@ export interface Feed {
 export interface Settings {
   obsidian_folder: string;
   obsidian_auto_sync: boolean;
+  /** Master switch: nothing is written to the vault while this is off. */
+  obsidian_enabled: boolean;
   vault_available: boolean;
   vault_path: string;
 }
@@ -200,7 +202,7 @@ export const api = {
   },
 
   getSettings: () => req<Settings>("/api/settings"),
-  putSettings: (s: Partial<Pick<Settings, "obsidian_folder" | "obsidian_auto_sync">>) =>
+  putSettings: (s: Partial<Pick<Settings, "obsidian_folder" | "obsidian_auto_sync" | "obsidian_enabled">>) =>
     req<Settings>("/api/settings", { method: "PUT", body: json(s) }),
   syncObsidian: () => req<{ written: number; files: string[] }>("/api/obsidian/sync", { method: "POST" }),
   obsidianPreview: (id: number) => req<{ markdown: string; path: string | null }>(`/api/obsidian/preview/${id}`),
