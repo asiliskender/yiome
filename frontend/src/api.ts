@@ -1,5 +1,5 @@
 export type Kind = "article" | "note" | "pdf" | "video";
-export type Status = "inbox" | "later" | "archive";
+export type Status = "inbox" | "archive";
 export type Color = "yellow" | "green" | "blue" | "pink" | "purple";
 
 export const COLORS: Color[] = ["yellow", "green", "blue", "pink", "purple"];
@@ -13,7 +13,6 @@ export const KIND_LABEL: Record<Kind, string> = {
 
 export const STATUS_LABEL: Record<Status, string> = {
   inbox: "Inbox",
-  later: "Later",
   archive: "Archive",
 };
 

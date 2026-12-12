@@ -2,7 +2,6 @@ import {
   Archive,
   ArrowLeft,
   BookmarkPlus,
-  Clock,
   ExternalLink,
   FileDown,
   Inbox,
@@ -50,7 +49,6 @@ interface OpenPopover {
 
 const STATUS_ACTIONS: { status: Status; label: string; key: string; Icon: typeof Inbox }[] = [
   { status: "inbox", label: "Inbox", key: "I", Icon: Inbox },
-  { status: "later", label: "Later", key: "L", Icon: Clock },
   { status: "archive", label: "Archive", key: "E", Icon: Archive },
 ];
 
@@ -226,10 +224,8 @@ export default function Reader() {
       patchDoc({ in_library: true });
     } else if (key === "e" && doc.in_library) {
       patchDoc({ status: doc.status === "archive" ? "inbox" : "archive" });
-    } else if (!doc.in_library && (key === "l" || key === "i" || key === "s")) {
+    } else if (!doc.in_library && (key === "i" || key === "s")) {
       return;
-    } else if (key === "l") {
-      patchDoc({ status: "later" });
     } else if (key === "i") {
       patchDoc({ status: "inbox" });
     } else if (key === "s") {

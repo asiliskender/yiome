@@ -13,7 +13,7 @@ A read-later and highlighting app that runs on your own computer. Save articles,
 - **RSS feeds:** subscribe to blogs, newsletters or YouTube channels (a site address is enough; yiome finds the feed). New posts land in Feed, apart from your library; save the ones worth keeping with one click, or by highlighting them. Feeds refresh every hour, full text is fetched when the feed only has a teaser, and OPML import/export moves subscriptions between readers.
 - **Videos:** highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump there, or add a note at the current moment.
 - **PDFs:** rendered with pdf.js; highlights sit on the page and keep the page number.
-- **Organize:** Inbox / Later / Archive, favorites, tags on documents and on highlights, reading progress.
+- **Organize:** Inbox / Archive, favorites, tags on documents and on highlights, reading progress.
 - **Search and filter:** full-text search over titles, content, authors, highlights and notes; filter by type, tag, status and highlight color.
 - **Obsidian (optional):** one Markdown file per document in a vault folder you choose, updated whenever highlights change.
 - **Bookmarklet:** save the page you're on with one click (Settings → Save from the browser).

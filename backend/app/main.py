@@ -23,7 +23,7 @@ STATIC_DIR = Path(os.environ.get("YIOME_STATIC_DIR", Path(__file__).resolve().pa
 MAX_PDF_BYTES = 200 * 1024 * 1024
 
 Kind = Literal["article", "note", "pdf", "video"]
-Status = Literal["inbox", "later", "archive"]
+Status = Literal["inbox", "archive"]
 Color = Literal["yellow", "green", "blue", "pink", "purple"]
 
 
@@ -69,6 +69,8 @@ async def _feed_loop() -> None:
 async def lifespan(_: FastAPI):
     db.init_db()
     with db.tx() as conn:
+        # "Later" was removed: everything in it goes back to the inbox.
+        conn.execute("UPDATE documents SET status = 'inbox' WHERE status = 'later'")
         obsidian.migrate_settings(conn)
         # Files used to sit side by side; move them into the per-type folders once.
         if db.get_settings(conn).get("obsidian_layout") != "by-type":

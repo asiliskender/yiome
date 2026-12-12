@@ -1,4 +1,4 @@
-import { Archive, BookmarkPlus, Check, Clock, Highlighter, Inbox, LayoutGrid, LayoutList, Library as LibraryIcon, Plus, RotateCcw, Rss, Star, Trash2 } from "lucide-react";
+import { Archive, BookmarkPlus, Check, Highlighter, Inbox, LayoutGrid, LayoutList, Library as LibraryIcon, Plus, RotateCcw, Rss, Star, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, hostOf, KIND_LABEL, notifyChanged, readingMinutes, relativeDate, STATUS_LABEL, type DocSummary, type Feed, type Kind, type Status } from "../api";
@@ -194,8 +194,6 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
       update(doc, { status: doc.status === "archive" ? "inbox" : "archive" });
     } else if (feedMode) {
       if (key === "b") saveToLibrary(doc);
-    } else if (key === "l") {
-      update(doc, { status: "later" });
     } else if (key === "i") {
       update(doc, { status: "inbox" });
     } else if (key === "s") {
@@ -234,7 +232,7 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
                   {label}
                 </button>
               ))
-            : ([undefined, "inbox", "later", "archive"] as (Status | undefined)[]).map((s) => (
+            : ([undefined, "inbox", "archive"] as (Status | undefined)[]).map((s) => (
                 <button key={s ?? "all"} className={status === s ? "active" : ""} onClick={() => setParam("status", s ?? null)}>
                   {s ? STATUS_LABEL[s] : "All"}
                 </button>
@@ -370,11 +368,6 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
                   <button className={`icon-btn${d.favorite ? " on" : ""}`} title="Favorite (S)" onClick={() => update(d, { favorite: !d.favorite })}>
                     <Star size={15} fill={d.favorite ? "currentColor" : "none"} />
                   </button>
-                  {d.status !== "later" && (
-                    <button className="icon-btn" title="Read later (L)" onClick={() => update(d, { status: "later" })}>
-                      <Clock size={15} />
-                    </button>
-                  )}
                   {d.status !== "archive" ? (
                     <button className="icon-btn" title="Archive (E)" onClick={() => update(d, { status: "archive" })}>
                       <Archive size={15} />

@@ -15,7 +15,6 @@ const GROUPS: [string, [string, string][]][] = [
       ["J / K", "Next / previous document"],
       ["Enter / O", "Open document"],
       ["E", "Archive"],
-      ["L", "Read later"],
       ["I", "Move to inbox"],
       ["S", "Favorite"],
       ["/", "Search"],
@@ -33,7 +32,7 @@ const GROUPS: [string, [string, string][]][] = [
     [
       ["H", "Highlight selection"],
       ["N", "Highlight selection and add a note"],
-      ["E / L / S", "Archive / later / favorite"],
+      ["E / S", "Archive / favorite"],
       ["F", "Focus mode"],
       ["T", "Text settings"],
       ["O", "Open original"],
