@@ -44,7 +44,7 @@ export default function Sidebar({ onAdd, onHelp }: Props) {
     <aside className="sidebar">
       <div className="sidebar-top">
         <Link to="/" className="brand" aria-label="yiome home">
-          <PixelLogo />
+          <PixelLogo size={5} />
         </Link>
         <button className="icon-btn add-icon" onClick={onAdd} title="Add a link, PDF or note (A)" aria-label="Add">
           <Plus size={18} />

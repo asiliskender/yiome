@@ -147,7 +147,8 @@ kbd {
 }
 .brand {
   display: inline-flex;
-  padding: 4px 2px 0;
+  /* Lines the logo's ink up with the nav icons below it. */
+  padding: 4px 0 0 4px;
   color: inherit;
 }
 .pixel-logo {
