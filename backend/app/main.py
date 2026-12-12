@@ -67,6 +67,8 @@ async def _feed_loop() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
+    with db.tx() as conn:
+        obsidian.migrate_settings(conn)
     _migrate_content()
     task = asyncio.create_task(_feed_loop()) if feeds.REFRESH_MINUTES > 0 else None
     yield
@@ -110,6 +112,8 @@ class HighlightPatch(BaseModel):
 
 
 class SettingsIn(BaseModel):
+    obsidian_enabled: bool | None = None
+    obsidian_vault: str | None = None
     obsidian_folder: str | None = None
     obsidian_auto_sync: bool | None = None
 
@@ -693,10 +697,13 @@ def refresh_feed(feed_id: int):
 def _settings_out(conn: sqlite3.Connection) -> dict:
     s = db.get_settings(conn)
     return {
+        "obsidian_enabled": s["obsidian_enabled"] == "1",
+        "obsidian_vault": s["obsidian_vault"],
+        "obsidian_vault_label": obsidian.label(s["obsidian_vault"]) if s["obsidian_vault"] else "",
         "obsidian_folder": s["obsidian_folder"],
         "obsidian_auto_sync": s["obsidian_auto_sync"] == "1",
-        "vault_available": obsidian.vault_available(),
-        "vault_path": os.environ.get("OBSIDIAN_VAULT_HOST_PATH") or str(obsidian.VAULT_DIR),
+        "vault_available": obsidian.vault_dir(s) is not None,
+        "folder_shared": bool(obsidian.shared_roots()),
     }
 
 
@@ -709,6 +716,14 @@ def get_settings():
 @app.put("/api/settings")
 def put_settings(body: SettingsIn):
     with db.tx() as conn:
+        if body.obsidian_vault is not None:
+            try:
+                vault = obsidian.check_vault(body.obsidian_vault) if body.obsidian_vault.strip() else None
+            except obsidian.ObsidianError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            db.set_setting(conn, "obsidian_vault", str(vault) if vault else "")
+        if body.obsidian_enabled is not None:
+            db.set_setting(conn, "obsidian_enabled", "1" if body.obsidian_enabled else "0")
         if body.obsidian_folder is not None:
             try:
                 db.set_setting(conn, "obsidian_folder", obsidian.clean_folder(body.obsidian_folder))
@@ -717,6 +732,11 @@ def put_settings(body: SettingsIn):
         if body.obsidian_auto_sync is not None:
             db.set_setting(conn, "obsidian_auto_sync", "1" if body.obsidian_auto_sync else "0")
         return _settings_out(conn)
+
+
+@app.get("/api/obsidian/vaults")
+def obsidian_vaults():
+    return {"folder_shared": bool(obsidian.shared_roots()), "vaults": obsidian.find_vaults()}
 
 
 @app.post("/api/obsidian/sync")

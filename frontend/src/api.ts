@@ -105,10 +105,21 @@ export interface Feed {
 }
 
 export interface Settings {
+  obsidian_enabled: boolean;
+  /** Path of the chosen vault inside the container; "" when none is chosen. */
+  obsidian_vault: string;
+  /** The vault's path relative to the shared folder, for display. */
+  obsidian_vault_label: string;
   obsidian_folder: string;
   obsidian_auto_sync: boolean;
   vault_available: boolean;
-  vault_path: string;
+  /** Whether a folder is shared with the container for vaults at all. */
+  folder_shared: boolean;
+}
+
+export interface Vault {
+  path: string;
+  label: string;
 }
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -200,8 +211,9 @@ export const api = {
   },
 
   getSettings: () => req<Settings>("/api/settings"),
-  putSettings: (s: Partial<Pick<Settings, "obsidian_folder" | "obsidian_auto_sync">>) =>
+  putSettings: (s: Partial<Pick<Settings, "obsidian_enabled" | "obsidian_vault" | "obsidian_folder" | "obsidian_auto_sync">>) =>
     req<Settings>("/api/settings", { method: "PUT", body: json(s) }),
+  findVaults: () => req<{ folder_shared: boolean; vaults: Vault[] }>("/api/obsidian/vaults"),
   syncObsidian: () => req<{ written: number; files: string[] }>("/api/obsidian/sync", { method: "POST" }),
   obsidianPreview: (id: number) => req<{ markdown: string; path: string | null }>(`/api/obsidian/preview/${id}`),
 };
