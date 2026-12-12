@@ -1,0 +1,104 @@
+# yiome
+
+A self-hosted read-later and highlighting app, similar to Readwise Reader. It saves articles, PDFs, YouTube videos and RSS posts, supports highlights with notes and tags, and can optionally write highlights to an Obsidian vault. It is published as a Docker image (`onurasiliskender/yiome` on Docker Hub) for people to run on their own computers.
+
+## How we work
+
+- **Talk to the owner in Turkish.** They write in Turkish, often without Turkish characters. Everything in the product is in English: UI text, code, comments, commit messages, README.
+- **Trunk-based development. Never push to `main`.** `main` is protected by a ruleset: changes land only through a pull request with passing checks, squash merge only, linear history. Work on a short-lived branch, push it, open a PR with `gh pr create`.
+- **The PR title decides the version**, because it becomes the squash commit on `main` (Conventional Commits, checked by `pr-title.yml`):
+  - `fix:` → patch release
+  - `feat:` → minor release
+  - `feat!:` or `BREAKING CHANGE` → major release
+  - `docs:`, `chore:`, `ci:`, `test:`, `refactor:`, `style:`, `perf:`, `build:` → no release
+
+  If the owner says a change must not bump the version, use one of the no-release types.
+- **Merging is outward-facing.** A `fix:`/`feat:` merge publishes a public image to Docker Hub. Merge only when the owner asks for it.
+- **Check your work before reporting it done:**
+  - Run the tests.
+  - For UI changes, run the app and look at it in a browser (Playwright).
+  - Say plainly what you could not verify.
+- **The owner reviews the UI visually and cares about polish.** They reject heavy styles. Ask before changing the visual direction.
+- **Keep user data in migrations.** Never delete documents, highlights or vault files the user did not ask to delete. Startup migrations convert old data in place (for example, Later moved to Inbox).
+
+## Layout
+
+- `backend/app/`: FastAPI and SQLite (WAL, FTS5).
+  - `main.py`: API, startup migrations and serving the static frontend.
+  - `db.py`: schema and helpers.
+  - `extract.py`: readability-lxml, nh3, pypdf, youtube-transcript-api.
+  - `feeds.py`: feedparser, discovery, refresh loop, OPML.
+  - `obsidian.py`: Markdown rendering and vault sync.
+- `backend/tests/`: pytest. Network is stubbed (`no_network` fixture). Each test gets a fresh data folder and vault (`data_dir`), and `client` is a FastAPI TestClient.
+- `frontend/src/`: React 19, Vite, TypeScript, react-router, lucide-react, pdf.js.
+  - `api.ts`: types, API client and formatting helpers (tested in `api.test.ts` with Vitest).
+  - `reader/`: the article, PDF and video readers.
+  - `views/`: Library, Feeds, Highlights, Settings, SaveUrl.
+- `Dockerfile`: node build stage, then python:3.12-slim. The `VERSION` build arg becomes `YIOME_VERSION`, shown in `/api/health` and Settings.
+- `docker-compose.yml`: for users. It pulls the published image and keeps data in `./data`. Settings come from `.env`, see `.env.example`.
+- `docker-compose.dev.yml`: override that builds from source.
+- `.github/workflows/`:
+  - `ci.yml`: backend tests, frontend tests and build, Docker build plus a health check.
+  - `pr-title.yml`
+  - `release.yml`: on `main`, CI again, then tag, GitHub release and multi-arch push as `X.Y.Z`, `X.Y` and `latest`.
+  - `dockerhub-description.yml`: pushes `DOCKERHUB.md` to the Docker Hub overview.
+- `README.md`: the full guide, written for non-technical users step by step. Keep it that clear.
+- `DOCKERHUB.md`: the short version shown on Docker Hub. Images in it need absolute URLs.
+
+## Commands
+
+```bash
+# tests (local Python may be 3.9; the app needs 3.12, so use Docker if needed)
+docker run --rm -v "$PWD/backend:/b" -w /b python:3.12-slim sh -c "pip install -q -r requirements-dev.txt && python -m pytest -q"
+cd frontend && npm ci && npm test && npx tsc -b
+
+# run from source
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+
+# lint workflows
+docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
+```
+
+## Things that will bite you
+
+- **The repository uses SHA-256 git objects.** `actions/checkout` cannot fetch these repositories (actions/checkout#1843), so every workflow checks out by hand with `git init --object-format=sha256` plus `git fetch`. Steps that need a checkout must keep that block.
+- **Highlight positions depend on the stored HTML.** Highlight positions in articles are offsets into the stored `content_html`. Never rewrite `content_html` of saved documents. Migrations may only change `content_text`, titles and descriptions.
+- **Obsidian is optional.** It is on only when a non-empty vault is mounted at `/vault` and `obsidian_enabled` is set. An empty `/vault` counts as no vault, because Compose creates an empty `./vault`.
+  - Files go under `<folder>/Articles|PDFs|Videos|Feeds/<feed>/`.
+  - yiome only removes folders it created.
+  - The vault path can't be picked from the UI: a container can't reach unmounted folders. The owner accepted mounting at `/vault`.
+- **Feed items are documents with `in_library = 0`.** Saving, tagging or highlighting one sets `in_library = 1`.
+- **YouTube channel feeds return 503 for every client.** This is outside our control, so the README doesn't advertise them.
+- **The bookmarklet posts in the background.** It uses `fetch` with a `text/plain` body to `/api/bookmarklet`. That endpoint allows any origin but requires the secret `bookmarklet_token`, and deliberately returns no page content. Chrome asks once per site for Local Network Access. The fallback is a self-closing popup at `/save?close=1`.
+- **Caching:** `index.html` is served with `no-cache` and hashed assets as immutable. Without that, browsers kept showing old versions after updates.
+- **Docker Hub token:** the token in `DOCKERHUB_TOKEN` has Read & Write access. Updating the Docker Hub description needs Read, Write & Delete, otherwise that workflow fails with "Forbidden".
+- **The owner's local Docker login has been stale before.** Pulls then fail with "incorrect username or password", even for public images. The fix is `docker login` or `docker logout`.
+
+## Product decisions (keep them unless the owner changes them)
+
+- **Look:** flat, calm, Readwise/Karakeep-like UI.
+  - Neumorphism was tried and rejected.
+  - The logo is a pixel-art "yiome" wordmark with no icon. The favicon is a pixel "y".
+  - Icons are Lucide. Favorites use the same plain icon as the rest of the menu.
+- **Sidebar:**
+  - Library (Articles / PDFs / Videos / Tags), Feed (feeds plus Manage feeds), Highlights, and a Pinned group with Favorites.
+  - A hide toggle, also on the `[` key.
+- **Statuses:** only Inbox and Archive. Later was removed: the inbox is already "to read".
+- **Notes:** users can't create standalone notes any more. Old ones stay readable.
+- **Defaults:** transcript language `en`. The port is bound to `127.0.0.1`, because yiome has no login.
+
+## History
+
+All of this happened on 2026-12-12 unless noted.
+
+1. First version: articles, PDFs and YouTube with highlights, notes, tags, search, Obsidian export and a bookmarklet. The UI was translated to English.
+2. Visual iterations: pixel logo, then neumorphism (rejected), then a flat Readwise/Karakeep-style UI with Lucide icons. Content cleanup followed: better titles, PDF titles and abstracts, generated covers. Relative dates, reader settings, focus mode and keyboard shortcuts were added.
+3. Notes removed. RSS feeds and the tree sidebar added.
+4. Obsidian made optional. A Settings vault picker was built and then reverted, back to the `/vault` mount. A sync on/off switch and per-type folders were added. The bookmarklet now saves in the background.
+5. The Later status was removed and cache headers fixed.
+6. CI/CD, tests and Docker Hub releases landed in PR #1. `main` became protected. The first release came out as `v0.0.1` instead of `v0.1.0`, because no tag existed and the version action analysed 0 commits.
+7. Install made easy:
+   - The user-facing `docker-compose.yml` now pulls the image.
+   - A backup guide, a no-password warning and screenshots were added.
+   - Running with `--user` / `YIOME_USER` works.
+8. Detailed screenshots under each README feature, `DOCKERHUB.md` for the Docker Hub overview, this file. Releases now happen only for `fix:` and `feat:` commits.
