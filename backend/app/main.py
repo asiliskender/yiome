@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -11,11 +12,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from . import db, extract, obsidian
+from . import db, extract, feeds, obsidian
 
 STATIC_DIR = Path(os.environ.get("YIOME_STATIC_DIR", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 MAX_PDF_BYTES = 200 * 1024 * 1024
@@ -51,11 +52,26 @@ def _migrate_content() -> None:
         db.set_setting(conn, "migration_content_v2", "1")
 
 
+async def _feed_loop() -> None:
+    await asyncio.sleep(20)  # let the server finish starting
+    while True:
+        try:
+            added = await asyncio.to_thread(feeds.refresh_all)
+            if added:
+                print(f"[yiome] Feeds: {added} new item(s)")
+        except Exception as exc:
+            print(f"[yiome] Feed refresh failed: {exc}")
+        await asyncio.sleep(feeds.REFRESH_MINUTES * 60)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
     _migrate_content()
+    task = asyncio.create_task(_feed_loop()) if feeds.REFRESH_MINUTES > 0 else None
     yield
+    if task:
+        task.cancel()
 
 
 app = FastAPI(title="yiome", lifespan=lifespan)
@@ -76,6 +92,7 @@ class DocumentPatch(BaseModel):
     progress: float | None = Field(default=None, ge=0, le=1)
     content: str | None = None  # notes only
     tags: list[str] | None = None
+    in_library: Literal[True] | None = None  # save a feed item to the library
 
 
 class HighlightIn(BaseModel):
@@ -101,12 +118,21 @@ class TagPatch(BaseModel):
     name: str = Field(min_length=1)
 
 
+class FeedIn(BaseModel):
+    url: str = Field(min_length=3)
+
+
+class FeedPatch(BaseModel):
+    title: str = Field(min_length=1)
+
+
 # ---------- helpers ----------
 
 LIST_COLUMNS = (
     "d.id, d.kind, d.title, d.url, d.author, d.site_name, d.description, d.image_url, d.status, "
     "d.favorite, d.progress, d.word_count, d.page_count, d.created_at, d.updated_at, "
-    "substr(d.content_text, 1, 280) AS excerpt, "
+    "substr(d.content_text, 1, 280) AS excerpt, d.in_library, d.feed_id, d.published_at, "
+    "(SELECT f.title FROM feeds f WHERE f.id = d.feed_id) AS feed_title, "
     "(SELECT COUNT(*) FROM highlights h WHERE h.document_id = d.id) AS highlight_count"
 )
 
@@ -124,6 +150,7 @@ def _plain_markdown(md: str) -> str:
 def _doc_summary(row: sqlite3.Row, tags: list[str]) -> dict:
     out = dict(row)
     out["favorite"] = bool(out["favorite"])
+    out["in_library"] = bool(out["in_library"])
     if out["kind"] == "note":
         out["excerpt"] = _plain_markdown(out["excerpt"] or "")
     out["tags"] = tags
@@ -153,32 +180,29 @@ def _full_doc(conn: sqlite3.Connection, doc_id: int) -> dict:
     hls = conn.execute("SELECT * FROM highlights WHERE document_id = ? ORDER BY id", (doc_id,)).fetchall()
     tag_map = db.highlight_tags(conn, [h["id"] for h in hls])
     out["highlights"] = [_highlight_out(h, tag_map[h["id"]]) for h in hls]
+    out["in_library"] = bool(out["in_library"])
+    feed = conn.execute("SELECT title FROM feeds WHERE id = ?", (row["feed_id"],)).fetchone() if row["feed_id"] else None
+    out["feed_title"] = feed["title"] if feed else None
     out["has_file"] = bool(row["file_name"])
     out.pop("file_name", None)
     return out
 
 
 def _insert(conn: sqlite3.Connection, ex: extract.Extracted, tags: list[str], file_name: str | None = None) -> int:
-    cur = conn.execute(
-        """INSERT INTO documents (kind, title, url, author, site_name, description, image_url, content_html,
-             content_text, file_name, page_count, video_id, transcript, transcript_error, word_count)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (
-            ex.kind, ex.title, ex.url, ex.author, ex.site_name, ex.description, ex.image_url, ex.content_html,
-            ex.content_text, file_name, ex.page_count, ex.video_id,
-            json.dumps(ex.transcript, ensure_ascii=False) if ex.transcript is not None else None,
-            ex.transcript_error, extract.word_count(ex.content_text),
-        ),
-    )
-    doc_id = cur.lastrowid
-    db.set_document_tags(conn, doc_id, tags)
-    return doc_id
+    return db.insert_document(conn, ex, tags, file_name)
 
 
 def _save_pdf(data: bytes) -> str:
-    name = f"{uuid.uuid4().hex}.pdf"
-    (db.FILES_DIR / name).write_bytes(data)
-    return name
+    return db.save_file(data)
+
+
+def _save_to_library(conn: sqlite3.Connection, doc_id: int) -> None:
+    """Move a feed item into the library, as if it had just been saved."""
+    conn.execute(
+        "UPDATE documents SET in_library = 1, status = 'inbox', "
+        "created_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ? AND in_library = 0",
+        (doc_id,),
+    )
 
 
 def _sync(conn: sqlite3.Connection, doc_id: int) -> None:
@@ -198,11 +222,18 @@ def list_documents(
     status: Status | None = None,
     tag: str | None = None,
     favorite: bool = False,
+    feed: bool = False,
+    feed_id: int | None = None,
     sort: Literal["newest", "oldest", "title", "updated"] = "newest",
     limit: int = 200,
     offset: int = 0,
 ):
-    where, params = ["1=1"], []
+    # The library and the feed are separate lists: feed items are not saved yet.
+    in_feed = feed or feed_id is not None
+    where, params = ["d.in_library = ?"], [0 if in_feed else 1]
+    if feed_id is not None:
+        where.append("d.feed_id = ?")
+        params.append(feed_id)
     if kind:
         where.append("d.kind = ?")
         params.append(kind)
@@ -226,9 +257,11 @@ def list_documents(
             "WHERE highlights_fts MATCH ?))"
         )
         params += [match, match]
+    # Feed items sort by when they were published; library items by when they were saved.
+    when = "coalesce(d.published_at, d.created_at)" if in_feed else "d.created_at"
     order = {
-        "newest": "d.created_at DESC, d.id DESC",
-        "oldest": "d.created_at ASC, d.id ASC",
+        "newest": f"{when} DESC, d.id DESC",
+        "oldest": f"{when} ASC, d.id ASC",
         "title": "d.title COLLATE NOCASE ASC",
         "updated": "d.updated_at DESC, d.id DESC",
     }[sort]
@@ -263,8 +296,12 @@ def save_url(body: UrlIn):
         raise HTTPException(422, str(exc)) from exc
     with db.tx() as conn:
         if ex.url:
-            existing = conn.execute("SELECT id FROM documents WHERE url = ?", (ex.url,)).fetchone()
+            existing = conn.execute("SELECT id, in_library FROM documents WHERE url = ?", (ex.url,)).fetchone()
             if existing:
+                if not existing["in_library"]:  # it was waiting in the feed: save it now
+                    _save_to_library(conn, existing["id"])
+                    db.set_document_tags(conn, existing["id"], body.tags)
+                    return {"id": existing["id"], "existing": False}
                 return {"id": existing["id"], "existing": True}
         file_name = _save_pdf(ex.pdf_bytes) if ex.pdf_bytes else None
         doc_id = _insert(conn, ex, body.tags, file_name)
@@ -297,6 +334,9 @@ def get_document(doc_id: int):
 def update_document(doc_id: int, body: DocumentPatch):
     with db.tx() as conn:
         doc = _get_doc(conn, doc_id)
+        # Saving a feed item, or tagging it, puts it in the library.
+        if body.in_library or body.tags:
+            _save_to_library(conn, doc_id)
         sets, params = [], []
         for field in ("title", "author", "status", "progress"):
             value = getattr(body, field)
@@ -425,6 +465,7 @@ def list_highlights(
 def create_highlight(doc_id: int, body: HighlightIn):
     with db.tx() as conn:
         _get_doc(conn, doc_id)
+        _save_to_library(conn, doc_id)  # highlighting a feed item keeps it
         cur = conn.execute(
             "INSERT INTO highlights (document_id, text, note, color, position) VALUES (?, ?, ?, ?, ?)",
             (doc_id, body.text.strip(), body.note.strip(), body.color, json.dumps(body.position)),
@@ -531,6 +572,120 @@ def _tag_doc_ids(conn: sqlite3.Connection, tag_id: int) -> list[int]:
 def _sync_tag_docs(conn: sqlite3.Connection, tag_id: int) -> None:
     for doc_id in _tag_doc_ids(conn, tag_id):
         _sync(conn, doc_id)
+
+
+# ---------- feeds ----------
+
+FEED_COLUMNS = (
+    "f.id, f.url, f.title, f.site_url, f.last_fetched_at, f.last_error, f.created_at, "
+    "(SELECT COUNT(*) FROM documents d WHERE d.feed_id = f.id AND d.in_library = 0 AND d.status = 'inbox') AS new_count, "
+    "(SELECT COUNT(*) FROM documents d WHERE d.feed_id = f.id AND d.in_library = 0) AS item_count"
+)
+
+
+def _get_feed(conn: sqlite3.Connection, feed_id: int) -> dict:
+    row = conn.execute(f"SELECT {FEED_COLUMNS} FROM feeds f WHERE f.id = ?", (feed_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Feed not found.")
+    return dict(row)
+
+
+@app.get("/api/feeds")
+def list_feeds():
+    with db.tx() as conn:
+        rows = conn.execute(f"SELECT {FEED_COLUMNS} FROM feeds f ORDER BY f.title COLLATE NOCASE, f.id").fetchall()
+        return [dict(r) for r in rows]
+
+
+@app.get("/api/feeds/opml")
+def export_opml():
+    with db.tx() as conn:
+        rows = conn.execute("SELECT url, title, site_url FROM feeds ORDER BY title COLLATE NOCASE").fetchall()
+    return Response(
+        feeds.export_opml(rows),
+        media_type="text/x-opml",
+        headers={"Content-Disposition": 'attachment; filename="yiome-feeds.opml"'},
+    )
+
+
+@app.post("/api/feeds/opml")
+async def import_opml(background: BackgroundTasks, file: UploadFile = File(...)):
+    data = await file.read()
+    try:
+        found = feeds.parse_opml(data)
+    except feeds.FeedError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    added = 0
+    with db.tx() as conn:
+        for url, title in found:
+            cur = conn.execute("INSERT OR IGNORE INTO feeds(url, title) VALUES (?, ?)", (url, title))
+            added += cur.rowcount
+    background.add_task(feeds.refresh_all)  # fetching many feeds takes a while
+    return {"added": added, "found": len(found)}
+
+
+@app.post("/api/feeds/refresh", status_code=202)
+def refresh_all_feeds(background: BackgroundTasks):
+    background.add_task(feeds.refresh_all)
+    return {"ok": True}
+
+
+@app.post("/api/feeds", status_code=201)
+def add_feed(body: FeedIn):
+    try:
+        url, parsed = feeds.discover(body.url)
+    except feeds.FeedError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    with db.tx() as conn:
+        existing = conn.execute("SELECT id FROM feeds WHERE url = ?", (url,)).fetchone()
+        if existing:
+            return {**_get_feed(conn, existing["id"]), "existing": True}
+        title = parsed.feed.get("title", "").strip() or httpx_host(url)
+        feed_id = conn.execute(
+            "INSERT INTO feeds(url, title, site_url) VALUES (?, ?, ?)", (url, title, parsed.feed.get("link"))
+        ).lastrowid
+    try:
+        feeds.refresh(feed_id)
+    except feeds.FeedError:
+        pass  # the error is stored on the feed and shown in the UI
+    with db.tx() as conn:
+        return {**_get_feed(conn, feed_id), "existing": False}
+
+
+def httpx_host(url: str) -> str:
+    return re.sub(r"^www\.", "", re.sub(r"^https?://([^/]+).*$", r"\1", url))
+
+
+@app.patch("/api/feeds/{feed_id}")
+def rename_feed(feed_id: int, body: FeedPatch):
+    with db.tx() as conn:
+        _get_feed(conn, feed_id)
+        conn.execute("UPDATE feeds SET title = ? WHERE id = ?", (body.title.strip(), feed_id))
+        return _get_feed(conn, feed_id)
+
+
+@app.delete("/api/feeds/{feed_id}", status_code=204)
+def delete_feed(feed_id: int):
+    with db.tx() as conn:
+        _get_feed(conn, feed_id)
+        # Unsaved items go with the feed; anything saved to the library stays.
+        rows = conn.execute(
+            "SELECT id, file_name FROM documents WHERE feed_id = ? AND in_library = 0", (feed_id,)
+        ).fetchall()
+        conn.executemany("DELETE FROM documents WHERE id = ?", [(r["id"],) for r in rows])
+        conn.execute("UPDATE documents SET feed_id = NULL WHERE feed_id = ?", (feed_id,))
+        conn.execute("DELETE FROM feeds WHERE id = ?", (feed_id,))
+    db.remove_files([r["file_name"] for r in rows])
+
+
+@app.post("/api/feeds/{feed_id}/refresh")
+def refresh_feed(feed_id: int):
+    try:
+        added = feeds.refresh(feed_id)
+    except feeds.FeedError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    with db.tx() as conn:
+        return {**_get_feed(conn, feed_id), "added": added}
 
 
 # ---------- settings & Obsidian ----------

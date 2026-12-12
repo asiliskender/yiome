@@ -1,6 +1,7 @@
 import {
   Archive,
   ArrowLeft,
+  BookmarkPlus,
   Clock,
   ExternalLink,
   FileDown,
@@ -85,6 +86,13 @@ export default function Reader() {
       .then((d) => {
         setDoc(d);
         setHighlights(d.highlights);
+        // Opening a feed item marks it as seen.
+        if (!d.in_library && d.status === "inbox") {
+          api
+            .updateDocument(d.id, { status: "archive" })
+            .then(() => notifyChanged())
+            .catch(() => {});
+        }
       })
       .catch((e) => setError(e.message));
   }, [docId]);
@@ -159,6 +167,8 @@ export default function Reader() {
     try {
       const h = await api.createHighlight(doc.id, { text: sel.text, color, position: sel.position });
       setHighlights((hs) => [...hs, h]);
+      // Highlighting a feed item saves it to the library (the server does the same).
+      setDoc((d) => (d && !d.in_library ? { ...d, in_library: true, status: "inbox" } : d));
       if (withNote) setPopover({ id: h.id, rect: sel.rect, focusNote: true });
       notifyChanged();
     } catch (e) {
@@ -212,8 +222,12 @@ export default function Reader() {
         setShowText(false);
         setShowMore(false);
       } else if (focus) setFocus(false);
-    } else if (key === "e") {
+    } else if (!doc.in_library && key === "b") {
+      patchDoc({ in_library: true });
+    } else if (key === "e" && doc.in_library) {
       patchDoc({ status: doc.status === "archive" ? "inbox" : "archive" });
+    } else if (!doc.in_library && (key === "l" || key === "i" || key === "s")) {
+      return;
     } else if (key === "l") {
       patchDoc({ status: "later" });
     } else if (key === "i") {
@@ -271,6 +285,12 @@ export default function Reader() {
           </button>
           <div className="reader-bar-title">{scrolled ? doc.title : ""}</div>
           <div className="reader-bar-actions">
+            {!doc.in_library ? (
+              <button className="btn primary small" onClick={() => patchDoc({ in_library: true })} title="Save to library (B)">
+                <BookmarkPlus size={15} /> Save to Library
+              </button>
+            ) : (
+            <>
             <div className="status-group" role="group" aria-label="Status">
               {STATUS_ACTIONS.map(({ status, label, key, Icon }) => (
                 <button
@@ -288,6 +308,8 @@ export default function Reader() {
             <button className={`icon-btn${doc.favorite ? " on" : ""}`} title="Favorite (S)" aria-label="Favorite" onClick={() => patchDoc({ favorite: !doc.favorite })}>
               <Star size={17} fill={doc.favorite ? "currentColor" : "none"} />
             </button>
+            </>
+            )}
             {canStyleText && (
               <div className="anchor">
                 <button className={`icon-btn${showText ? " pressed" : ""}`} title="Text settings (T)" aria-label="Text settings" onClick={() => setShowText((v) => !v)}>
@@ -342,7 +364,8 @@ export default function Reader() {
 
         <header className={`reader-head kind-${doc.kind}`}>
           <div className="reader-source">
-            {source && <span>{source}</span>}
+            {doc.feed_title && !doc.in_library && <span>{doc.feed_title}</span>}
+            {source && source !== doc.feed_title && <span>{source}</span>}
             {doc.kind !== "article" && <span>{KIND_LABEL[doc.kind]}</span>}
           </div>
           {editingTitle ? (
@@ -368,7 +391,9 @@ export default function Reader() {
             {doc.author && <span>{doc.author}</span>}
             {doc.kind === "pdf" && doc.page_count ? <span>{doc.page_count} pages</span> : null}
             {doc.kind !== "video" && doc.word_count > 0 && <span>{readingMinutes(doc.word_count)} min read</span>}
-            <span>Saved {relativeDate(doc.created_at)}</span>
+            <span>
+              {doc.in_library ? `Saved ${relativeDate(doc.created_at)}` : `Published ${relativeDate(doc.published_at ?? doc.created_at)}`}
+            </span>
           </div>
           <TagInput value={doc.tags} onChange={(tags) => patchDoc({ tags })} />
           {error && <div className="error">{error}</div>}

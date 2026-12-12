@@ -61,6 +61,11 @@ export interface DocSummary {
   highlight_count: number;
   tags: string[];
   snippet?: string | null;
+  /** false for an RSS item still waiting in the feed. */
+  in_library: boolean;
+  feed_id: number | null;
+  feed_title: string | null;
+  published_at: string | null;
 }
 
 export interface Segment {
@@ -85,6 +90,18 @@ export interface Tag {
   name: string;
   document_count: number;
   highlight_count: number;
+}
+
+export interface Feed {
+  id: number;
+  url: string;
+  title: string;
+  site_url: string | null;
+  last_fetched_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  new_count: number;
+  item_count: number;
 }
 
 export interface Settings {
@@ -122,7 +139,16 @@ function qs(params: Record<string, string | number | boolean | undefined | null>
 const json = (body: unknown) => JSON.stringify(body);
 
 export const api = {
-  listDocuments: (p: { q?: string; kind?: Kind; status?: Status; tag?: string; favorite?: boolean; sort?: string }) =>
+  listDocuments: (p: {
+    q?: string;
+    kind?: Kind;
+    status?: Status;
+    tag?: string;
+    favorite?: boolean;
+    feed?: boolean;
+    feed_id?: number;
+    sort?: string;
+  }) =>
     req<{ items: DocSummary[]; total: number }>(`/api/documents${qs(p)}`),
   getDocument: (id: number) => req<Doc>(`/api/documents/${id}`),
   saveUrl: (url: string, tags: string[]) =>
@@ -135,7 +161,16 @@ export const api = {
   },
   updateDocument: (
     id: number,
-    patch: Partial<{ title: string; author: string; status: Status; favorite: boolean; progress: number; content: string; tags: string[] }>,
+    patch: Partial<{
+      title: string;
+      author: string;
+      status: Status;
+      favorite: boolean;
+      progress: number;
+      content: string;
+      tags: string[];
+      in_library: true;
+    }>,
   ) => req<Doc>(`/api/documents/${id}`, { method: "PATCH", body: json(patch) }),
   deleteDocument: (id: number) => req<void>(`/api/documents/${id}`, { method: "DELETE" }),
   refetchTranscript: (id: number) => req<Doc>(`/api/documents/${id}/transcript`, { method: "POST" }),
@@ -151,6 +186,18 @@ export const api = {
   listTags: () => req<Tag[]>("/api/tags"),
   renameTag: (id: number, name: string) => req<Tag>(`/api/tags/${id}`, { method: "PATCH", body: json({ name }) }),
   deleteTag: (id: number) => req<void>(`/api/tags/${id}`, { method: "DELETE" }),
+
+  listFeeds: () => req<Feed[]>("/api/feeds"),
+  addFeed: (url: string) => req<Feed & { existing: boolean }>("/api/feeds", { method: "POST", body: json({ url }) }),
+  renameFeed: (id: number, title: string) => req<Feed>(`/api/feeds/${id}`, { method: "PATCH", body: json({ title }) }),
+  deleteFeed: (id: number) => req<void>(`/api/feeds/${id}`, { method: "DELETE" }),
+  refreshFeed: (id: number) => req<Feed & { added: number }>(`/api/feeds/${id}/refresh`, { method: "POST" }),
+  refreshAllFeeds: () => req<{ ok: boolean }>("/api/feeds/refresh", { method: "POST" }),
+  importOpml: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return req<{ added: number; found: number }>("/api/feeds/opml", { method: "POST", body: fd });
+  },
 
   getSettings: () => req<Settings>("/api/settings"),
   putSettings: (s: Partial<Pick<Settings, "obsidian_folder" | "obsidian_auto_sync">>) =>

@@ -4,7 +4,8 @@ const GROUPS: [string, [string, string][]][] = [
   [
     "Everywhere",
     [
-      ["A", "Add a link, PDF or note"],
+      ["A", "Add a link, PDF or feed"],
+      ["[", "Hide / show sidebar"],
       ["?", "Show this help"],
     ],
   ],
@@ -18,6 +19,13 @@ const GROUPS: [string, [string, string][]][] = [
       ["I", "Move to inbox"],
       ["S", "Favorite"],
       ["/", "Search"],
+    ],
+  ],
+  [
+    "Feed",
+    [
+      ["B", "Save to library"],
+      ["E", "Mark as seen / new"],
     ],
   ],
   [

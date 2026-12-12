@@ -4,11 +4,12 @@ import { api, notifyChanged } from "../api";
 import Modal from "./Modal";
 import TagInput from "./TagInput";
 
-type Tab = "url" | "pdf";
+export type AddTab = "url" | "pdf" | "feed";
+type Tab = AddTab;
 
-export default function AddDialog({ onClose }: { onClose: () => void }) {
+export default function AddDialog({ onClose, initialTab = "url" }: { onClose: () => void; initialTab?: AddTab }) {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>("url");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [tags, setTags] = useState<string[]>([]);
@@ -22,6 +23,14 @@ export default function AddDialog({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       let id: number;
+      if (tab === "feed") {
+        if (!url.trim()) throw new Error("Enter a feed or website address.");
+        const feed = await api.addFeed(url.trim());
+        notifyChanged();
+        onClose();
+        navigate(`/feed?feed=${feed.id}`);
+        return;
+      }
       if (tab === "url") {
         if (!url.trim()) throw new Error("Enter a link.");
         id = (await api.saveUrl(url.trim(), tags)).id;
@@ -56,6 +65,7 @@ export default function AddDialog({ onClose }: { onClose: () => void }) {
           [
             ["url", "Link"],
             ["pdf", "Upload PDF"],
+            ["feed", "RSS feed"],
           ] as [Tab, string][]
         ).map(([t, label]) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
@@ -79,6 +89,21 @@ export default function AddDialog({ onClose }: { onClose: () => void }) {
           </label>
         )}
 
+        {tab === "feed" && (
+          <label className="field">
+            <span>Feed or website address</span>
+            <input
+              autoFocus
+              type="text"
+              inputMode="url"
+              placeholder="https://example.com or https://example.com/feed.xml"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            <small className="muted">A website works too: yiome finds its feed. New posts arrive in Feed, not in your library.</small>
+          </label>
+        )}
+
         {tab === "pdf" && (
           <label
             className={`dropzone${dragging ? " dragging" : ""}`}
@@ -98,10 +123,12 @@ export default function AddDialog({ onClose }: { onClose: () => void }) {
           </label>
         )}
 
-        <div className="field">
-          <span>Tags</span>
-          <TagInput value={tags} onChange={setTags} />
-        </div>
+        {tab !== "feed" && (
+          <div className="field">
+            <span>Tags</span>
+            <TagInput value={tags} onChange={setTags} />
+          </div>
+        )}
 
         {error && <div className="error">{error}</div>}
 
@@ -110,7 +137,7 @@ export default function AddDialog({ onClose }: { onClose: () => void }) {
             Cancel
           </button>
           <button type="submit" className="btn primary" disabled={busy}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? (tab === "feed" ? "Subscribing…" : "Saving…") : tab === "feed" ? "Subscribe" : "Save"}
           </button>
         </div>
       </form>

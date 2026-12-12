@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import re
+import json
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
@@ -70,6 +72,26 @@ CREATE TABLE IF NOT EXISTS highlight_tags (
   PRIMARY KEY (highlight_id, tag_id)
 );
 
+CREATE TABLE IF NOT EXISTS feeds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  url TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL DEFAULT '',
+  site_url TEXT,
+  etag TEXT,
+  modified TEXT,
+  last_fetched_at TEXT,
+  last_error TEXT,
+  created_at TEXT NOT NULL DEFAULT {NOW}
+);
+
+-- Every item ever seen per feed, so dismissed or expired items never come back.
+CREATE TABLE IF NOT EXISTS feed_entries (
+  feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+  guid TEXT NOT NULL,
+  document_id INTEGER,
+  PRIMARY KEY (feed_id, guid)
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -118,6 +140,23 @@ DEFAULT_SETTINGS = {
 }
 
 
+# Columns added after the first release. SQLite can add, but not alter, columns.
+LATER_COLUMNS = {
+    # 0 = an RSS item waiting in the feed; 1 = saved to the library.
+    "in_library": "INTEGER NOT NULL DEFAULT 1",
+    "feed_id": "INTEGER REFERENCES feeds(id) ON DELETE SET NULL",
+    "published_at": "TEXT",
+}
+
+
+def _add_columns(conn: sqlite3.Connection) -> None:
+    have = {r["name"] for r in conn.execute("PRAGMA table_info(documents)")}
+    for name, decl in LATER_COLUMNS.items():
+        if name not in have:
+            conn.execute(f"ALTER TABLE documents ADD COLUMN {name} {decl}")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_documents_library ON documents(in_library, feed_id)")
+
+
 def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
@@ -132,6 +171,7 @@ def init_db() -> None:
     try:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
+        _add_columns(conn)
         for key, value in DEFAULT_SETTINGS.items():
             conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (key, value))
         conn.commit()
@@ -150,6 +190,41 @@ def tx() -> Iterator[sqlite3.Connection]:
         raise
     finally:
         conn.close()
+
+
+# ---------- documents ----------
+
+def insert_document(conn: sqlite3.Connection, ex, tags: list[str], file_name: str | None = None,
+                    in_library: int = 1, feed_id: int | None = None, published_at: str | None = None) -> int:
+    """Insert an extract.Extracted as a document and return its id."""
+    cur = conn.execute(
+        """INSERT INTO documents (kind, title, url, author, site_name, description, image_url, content_html,
+             content_text, file_name, page_count, video_id, transcript, transcript_error, word_count,
+             in_library, feed_id, published_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            ex.kind, ex.title, ex.url, ex.author, ex.site_name, ex.description, ex.image_url, ex.content_html,
+            ex.content_text, file_name, ex.page_count, ex.video_id,
+            json.dumps(ex.transcript, ensure_ascii=False) if ex.transcript is not None else None,
+            ex.transcript_error, len(re.findall(r"\w+", ex.content_text, flags=re.UNICODE)),
+            in_library, feed_id, published_at,
+        ),
+    )
+    doc_id = cur.lastrowid
+    set_document_tags(conn, doc_id, tags)
+    return doc_id
+
+
+def save_file(data: bytes) -> str:
+    name = f"{uuid.uuid4().hex}.pdf"
+    (FILES_DIR / name).write_bytes(data)
+    return name
+
+
+def remove_files(names: list[str | None]) -> None:
+    for name in names:
+        if name:
+            (FILES_DIR / name).unlink(missing_ok=True)
 
 
 # ---------- settings ----------

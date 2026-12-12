@@ -1,7 +1,8 @@
-import { Archive, Clock, Highlighter, Inbox, LayoutGrid, LayoutList, Library as LibraryIcon, Plus, Star, Trash2 } from "lucide-react";
+import { Archive, BookmarkPlus, Check, Clock, Highlighter, Inbox, LayoutGrid, LayoutList, Library as LibraryIcon, Plus, RotateCcw, Rss, Star, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api, hostOf, KIND_LABEL, notifyChanged, readingMinutes, relativeDate, STATUS_LABEL, type DocSummary, type Kind, type Status } from "../api";
+import { api, hostOf, KIND_LABEL, notifyChanged, readingMinutes, relativeDate, STATUS_LABEL, type DocSummary, type Feed, type Kind, type Status } from "../api";
+import type { AddTab } from "../components/AddDialog";
 import Cover from "../components/Cover";
 import { useDebounced, useHotkeys } from "../hooks";
 
@@ -27,11 +28,14 @@ function pageTitle(params: URLSearchParams): string {
 function Meta({ d }: { d: DocSummary }) {
   const source = d.kind === "note" ? "Note" : d.kind === "pdf" ? (d.author ?? "PDF") : (d.site_name ?? hostOf(d.url));
   const parts: React.ReactNode[] = [];
-  if (source) parts.push(<span key="src" className="meta-source">{source}</span>);
-  if (d.kind === "article" && d.author && d.author !== source) parts.push(<span key="author">{d.author}</span>);
+  const fromFeed = !d.in_library && !!d.feed_title;
+  // Feed items: the feed's name replaces the site name, which usually repeats it.
+  const lead = fromFeed ? d.feed_title : source;
+  if (lead) parts.push(<span key="src" className="meta-source">{lead}</span>);
+  if (d.kind === "article" && d.author && d.author !== lead && !(lead ?? "").includes(d.author)) parts.push(<span key="author">{d.author}</span>);
   if (d.kind === "pdf" && d.page_count) parts.push(<span key="pages">{d.page_count} pages</span>);
   if (d.kind !== "video" && d.word_count > 0) parts.push(<span key="time">{readingMinutes(d.word_count)} min</span>);
-  parts.push(<span key="date">{relativeDate(d.created_at)}</span>);
+  parts.push(<span key="date">{relativeDate(d.in_library ? d.created_at : (d.published_at ?? d.created_at))}</span>);
   if (d.highlight_count > 0)
     parts.push(
       <span key="hl" className="meta-hl" title={`${d.highlight_count} highlights`}>
@@ -60,7 +64,15 @@ function Skeleton({ grid }: { grid: boolean }) {
   );
 }
 
-export default function Library({ onAdd }: { onAdd: () => void }) {
+/** Feed tabs reuse the status column: "inbox" is new, "archive" is seen. */
+const FEED_TABS: [string, string][] = [
+  ["new", "New"],
+  ["seen", "Seen"],
+  ["all", "All"],
+];
+const FEED_STATUS: Record<string, Status | undefined> = { new: "inbox", seen: "archive", all: undefined };
+
+export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddTab) => void; feedMode?: boolean }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -74,7 +86,10 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
-  const status = (params.get("status") as Status | null) ?? undefined;
+  const feedTab = params.get("show") ?? "new";
+  const feedId = feedMode && params.get("feed") ? Number(params.get("feed")) : undefined;
+  const status = feedMode ? FEED_STATUS[feedTab] : ((params.get("status") as Status | null) ?? undefined);
+  const [feeds, setFeeds] = useState<Feed[] | null>(null);
   const kind = (params.get("kind") as Kind | null) ?? undefined;
   const tag = params.get("tag") ?? undefined;
   const favorite = params.get("favorite") === "1";
@@ -87,6 +102,10 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
   }, [urlQ]);
 
   useEffect(() => {
+    if (feedMode) api.listFeeds().then(setFeeds).catch(() => setFeeds([]));
+  }, [feedMode, reload]);
+
+  useEffect(() => {
     const onChange = () => setReload((n) => n + 1);
     window.addEventListener("yiome:changed", onChange);
     return () => window.removeEventListener("yiome:changed", onChange);
@@ -95,7 +114,9 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
   useEffect(() => {
     let cancelled = false;
     api
-      .listDocuments({ q: debouncedQ, status, kind, tag, favorite, sort })
+      .listDocuments(
+        feedMode ? { q: debouncedQ, status, kind, feed: true, feed_id: feedId, sort } : { q: debouncedQ, status, kind, tag, favorite, sort },
+      )
       .then((r) => {
         if (cancelled) return;
         setItems(r.items);
@@ -106,9 +127,9 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, status, kind, tag, favorite, sort, reload]);
+  }, [debouncedQ, status, kind, tag, favorite, sort, reload, feedMode, feedId]);
 
-  useEffect(() => setSelected(0), [debouncedQ, status, kind, tag, favorite, sort]);
+  useEffect(() => setSelected(0), [debouncedQ, status, kind, tag, favorite, sort, feedMode, feedId]);
 
   const setParam = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -121,6 +142,7 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
     setItems((list) => list && list.map((d) => (d.id === doc.id ? { ...d, ...patch } : d)));
     try {
       await api.updateDocument(doc.id, patch);
+      if (feedMode) notifyChanged(); // new-item counts in the sidebar
       if (patch.status && status && patch.status !== status) setItems((list) => list && list.filter((d) => d.id !== doc.id));
     } catch (e) {
       setError((e as Error).message);
@@ -128,8 +150,19 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
     }
   };
 
+  const saveToLibrary = async (doc: DocSummary) => {
+    setItems((list) => list && list.filter((d) => d.id !== doc.id));
+    try {
+      await api.updateDocument(doc.id, { in_library: true });
+      notifyChanged();
+    } catch (e) {
+      setError((e as Error).message);
+      setReload((n) => n + 1);
+    }
+  };
+
   const remove = async (doc: DocSummary) => {
-    if (!confirm(`Delete "${doc.title}"? Its highlights will be deleted too.`)) return;
+    if (doc.in_library && !confirm(`Delete "${doc.title}"? Its highlights will be deleted too.`)) return;
     await api.deleteDocument(doc.id);
     setItems((list) => list && list.filter((d) => d.id !== doc.id));
     notifyChanged();
@@ -159,6 +192,8 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
       navigate(`/doc/${doc.id}`);
     } else if (key === "e") {
       update(doc, { status: doc.status === "archive" ? "inbox" : "archive" });
+    } else if (feedMode) {
+      if (key === "b") saveToLibrary(doc);
     } else if (key === "l") {
       update(doc, { status: "later" });
     } else if (key === "i") {
@@ -174,7 +209,7 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
     <div className="page">
       <header className="page-head">
         <div className="row between">
-          <h1>{pageTitle(params)}</h1>
+          <h1>{feedMode ? (feedId ? (feeds?.find((f) => f.id === feedId)?.title ?? "Feed") : "Feed") : pageTitle(params)}</h1>
           <div className="view-toggle" role="group" aria-label="View">
             {(["list", "grid"] as const).map((v) => (
               <button
@@ -193,18 +228,24 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
           </div>
         </div>
         <nav className="status-tabs">
-          {([undefined, "inbox", "later", "archive"] as (Status | undefined)[]).map((s) => (
-            <button key={s ?? "all"} className={status === s ? "active" : ""} onClick={() => setParam("status", s ?? null)}>
-              {s ? STATUS_LABEL[s] : "All"}
-            </button>
-          ))}
+          {feedMode
+            ? FEED_TABS.map(([value, label]) => (
+                <button key={value} className={feedTab === value ? "active" : ""} onClick={() => setParam("show", value === "new" ? null : value)}>
+                  {label}
+                </button>
+              ))
+            : ([undefined, "inbox", "later", "archive"] as (Status | undefined)[]).map((s) => (
+                <button key={s ?? "all"} className={status === s ? "active" : ""} onClick={() => setParam("status", s ?? null)}>
+                  {s ? STATUS_LABEL[s] : "All"}
+                </button>
+              ))}
         </nav>
         <div className="toolbar">
           <input
             ref={searchRef}
             className="search"
             type="search"
-            placeholder="Search titles, content, authors and highlights"
+            placeholder={feedMode ? "Search feed items" : "Search titles, content, authors and highlights"}
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
@@ -225,7 +266,7 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
           <select aria-label="Sort" value={sort} onChange={(e) => setParam("sort", e.target.value === "newest" ? null : e.target.value)}>
             <option value="newest">Newest</option>
             <option value="oldest">Oldest</option>
-            <option value="updated">Recently updated</option>
+            {!feedMode && <option value="updated">Recently updated</option>}
             <option value="title">Title (A–Z)</option>
           </select>
         </div>
@@ -235,6 +276,27 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
 
       {items === null ? (
         <Skeleton grid={grid} />
+      ) : items.length === 0 && feedMode && !debouncedQ ? (
+        <div className="empty-state">
+          <Rss size={36} strokeWidth={1.25} />
+          {feeds !== null && feeds.length === 0 ? (
+            <>
+              <h2>No feeds yet</h2>
+              <p>Subscribe to blogs, newsletters or YouTube channels. New posts show up here; save the ones you want to keep.</p>
+              <button className="btn primary" onClick={() => onAdd("feed")}>
+                <Plus size={15} /> Add a feed
+              </button>
+            </>
+          ) : (
+            <>
+              <h2>{feedTab === "new" ? "You're all caught up" : "Nothing here"}</h2>
+              <p>New posts arrive automatically. You can also refresh feeds from Manage feeds.</p>
+              <Link className="btn" to="/feeds">
+                Manage feeds
+              </Link>
+            </>
+          )}
+        </div>
       ) : items.length === 0 ? (
         <div className="empty-state">
           <LibraryIcon size={36} strokeWidth={1.25} />
@@ -246,8 +308,8 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
           ) : (
             <>
               <h2>Nothing here yet</h2>
-              <p>Save an article, YouTube video, PDF or note to start reading and highlighting.</p>
-              <button className="btn primary" onClick={onAdd}>
+              <p>Save an article, YouTube video or PDF to start reading and highlighting.</p>
+              <button className="btn primary" onClick={() => onAdd("url")}>
                 <Plus size={15} /> Add something
               </button>
             </>
@@ -256,7 +318,7 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
       ) : (
         <>
           <div className="list-count">
-            {total} {total === 1 ? "document" : "documents"}
+            {total} {feedMode ? (total === 1 ? "item" : "items") : total === 1 ? "document" : "documents"}
           </div>
           <ul ref={listRef} className={grid ? "doc-grid" : "doc-list"}>
             {items.map((d, i) => (
@@ -285,6 +347,25 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
                     )}
                   </div>
                 </Link>
+                {feedMode ? (
+                  <div className="doc-actions">
+                    <button className="icon-btn" title="Save to library (B)" onClick={() => saveToLibrary(d)}>
+                      <BookmarkPlus size={15} />
+                    </button>
+                    {d.status === "archive" ? (
+                      <button className="icon-btn" title="Mark as new (E)" onClick={() => update(d, { status: "inbox" })}>
+                        <RotateCcw size={15} />
+                      </button>
+                    ) : (
+                      <button className="icon-btn" title="Mark as seen (E)" onClick={() => update(d, { status: "archive" })}>
+                        <Check size={15} />
+                      </button>
+                    )}
+                    <button className="icon-btn danger" title="Remove from feed" onClick={() => remove(d)}>
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ) : (
                 <div className="doc-actions">
                   <button className={`icon-btn${d.favorite ? " on" : ""}`} title="Favorite (S)" onClick={() => update(d, { favorite: !d.favorite })}>
                     <Star size={15} fill={d.favorite ? "currentColor" : "none"} />
@@ -307,6 +388,7 @@ export default function Library({ onAdd }: { onAdd: () => void }) {
                     <Trash2 size={15} />
                   </button>
                 </div>
+                )}
               </li>
             ))}
           </ul>

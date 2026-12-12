@@ -233,6 +233,27 @@ def extract_html(html: str, url: str) -> Extracted:
     )
 
 
+def clean_fragment(html: str, base_url: str | None) -> tuple[str, str]:
+    """Sanitize an HTML fragment (e.g. an RSS item's content). Returns (html, text)."""
+    if not html or not html.strip():
+        return "", ""
+    try:
+        doc = lxml.html.fragment_fromstring(html, create_parent="div")
+        if base_url:
+            doc.make_links_absolute(base_url)
+        html = lxml.html.tostring(doc, encoding="unicode")
+    except Exception:  # keep the raw markup; nh3 below still makes it safe
+        pass
+    content_html = nh3.clean(
+        html,
+        tags=ALLOWED_TAGS,
+        attributes=ALLOWED_ATTRS,
+        url_schemes={"http", "https", "mailto"},
+        link_rel="noopener noreferrer",
+    )
+    return content_html, html_to_text(content_html)
+
+
 # ---------- PDF ----------
 
 JUNK_PDF_TITLES = re.compile(r"^(untitled|microsoft (word|powerpoint)|document\d*$|slide \d+|\S+\.(docx?|tex|dvi|pdf)$)", re.I)
