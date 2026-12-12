@@ -84,8 +84,10 @@ def fetch_url(url: str) -> Extracted:
         with _client() as client:
             resp = client.get(url)
             resp.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise ExtractError(f"Could not download the page (HTTP {exc.response.status_code}).") from exc
     except httpx.HTTPError as exc:
-        raise ExtractError(f"Could not download the page: {exc}") from exc
+        raise ExtractError(f"Could not download the page ({type(exc).__name__}).") from exc
 
     ctype = resp.headers.get("content-type", "")
     final_url = str(resp.url)

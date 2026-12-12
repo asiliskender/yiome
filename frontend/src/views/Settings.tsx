@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { api, notifyChanged, type Settings as SettingsT, type Tag } from "../api";
+import { useCallback, useEffect, useState } from "react";
+import { api, copyToClipboard, notifyChanged, type Settings as SettingsT, type Tag } from "../api";
 
 export default function Settings() {
   const [settings, setSettings] = useState<SettingsT | null>(null);
@@ -8,7 +8,7 @@ export default function Settings() {
   const [err, setErr] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [tags, setTags] = useState<Tag[]>([]);
-  const bookmarklet = useRef<HTMLAnchorElement>(null);
+  const [copied, setCopied] = useState(false);
 
   const loadTags = () => api.listTags().then(setTags);
 
@@ -21,10 +21,9 @@ export default function Settings() {
   }, []);
 
   const code = `javascript:(()=>{window.open('${window.location.origin}/save?url='+encodeURIComponent(location.href),'_blank')})()`;
-  // React refuses javascript: URLs in JSX, so set it directly.
-  useEffect(() => {
-    bookmarklet.current?.setAttribute("href", code);
-  }, [code]);
+  // React refuses javascript: URLs in JSX, so set it on the element directly. A callback ref
+  // runs when the link actually mounts, which is after settings have loaded.
+  const bookmarklet = useCallback((el: HTMLAnchorElement | null) => el?.setAttribute("href", code), [code]);
 
   const save = async (patch: Parameters<typeof api.putSettings>[0]) => {
     setErr("");
@@ -110,14 +109,45 @@ export default function Settings() {
       <section className="card stack">
         <h2>Save from the browser</h2>
         <p>
-          Drag this link to your bookmarks bar. Click it on any page to save that page to yiome (YouTube videos and PDF links work
-          too).
+          Add this button to your browser's bookmarks bar. Then, on any page you want to keep, click the bookmark and the page is saved
+          to yiome (YouTube videos and PDF links work too).
         </p>
-        <p>
-          <a ref={bookmarklet} className="btn bookmarklet" onClick={(e) => e.preventDefault()}>
-            + Save to yiome
-          </a>
+        <ol className="steps">
+          <li>
+            Show the bookmarks bar if it's hidden: press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>B</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>Shift</kbd>{" "}
+            <kbd>B</kbd>).
+          </li>
+          <li>
+            Drag this button onto the bookmarks bar:{" "}
+            <a
+              ref={bookmarklet}
+              className="btn bookmarklet"
+              title="Drag me to your bookmarks bar"
+              onClick={(e) => {
+                e.preventDefault();
+                alert("Drag this button to your bookmarks bar instead of clicking it.");
+              }}
+            >
+              + Save to yiome
+            </a>
+          </li>
+        </ol>
+        <p className="muted small">
+          Dragging doesn't work (for example in Safari)? Bookmark any page, edit the bookmark, and paste this as its address:
         </p>
+        <div className="row gap">
+          <input style={{ flex: 1 }} readOnly value={code} onFocus={(e) => e.target.select()} aria-label="Bookmarklet code" />
+          <button
+            className="btn"
+            onClick={async () => {
+              await copyToClipboard(code);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            }}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
       </section>
 
       <section className="card stack">
