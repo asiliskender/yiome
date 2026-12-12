@@ -4,6 +4,12 @@
 
 # yiome
 
+<p>
+  <a href="https://hub.docker.com/r/onurasiliskender/yiome"><img alt="Docker Hub" src="https://img.shields.io/docker/v/onurasiliskender/yiome?sort=semver&label=Docker%20Hub"></a>
+  <a href="https://hub.docker.com/r/onurasiliskender/yiome"><img alt="Image size" src="https://img.shields.io/docker/image-size/onurasiliskender/yiome?sort=semver"></a>
+  <a href="https://github.com/asiliskender/yiome/actions/workflows/release.yml"><img alt="Release" src="https://github.com/asiliskender/yiome/actions/workflows/release.yml/badge.svg"></a>
+</p>
+
 A read-later and highlighting app that runs on your own computer. Save articles, PDFs, YouTube videos and RSS feeds, highlight and annotate them, and (optionally) have every highlight written to your Obsidian vault. Your library stays on your machine.
 
 ## Features
@@ -40,7 +46,7 @@ Docker Desktop has to be open whenever you use yiome.
 2. Copy this whole line, paste it into the terminal and press Enter:
 
    ```bash
-   docker run -d --name yiome --restart unless-stopped -p 127.0.0.1:8787:8000 -v yiome-data:/data <dockerhub-user>/yiome
+   docker run -d --name yiome --restart unless-stopped -p 127.0.0.1:8787:8000 -v yiome-data:/data onurasiliskender/yiome
    ```
 
 The first time, this downloads yiome, which takes a minute. When the terminal shows a long line of letters and numbers, yiome is running.
@@ -55,7 +61,7 @@ The first time, this downloads yiome, which takes a minute. When the terminal sh
 | `--restart unless-stopped` | Start yiome again automatically whenever Docker Desktop starts. |
 | `-p 127.0.0.1:8787:8000` | Make yiome available at `http://localhost:8787`, only on your own computer. |
 | `-v yiome-data:/data` | Keep your library (articles, PDFs, highlights) in a storage space called `yiome-data`. It stays even if you delete or update yiome. |
-| `<dockerhub-user>/yiome` | The app to download. |
+| `onurasiliskender/yiome` | The app to download, from [Docker Hub](https://hub.docker.com/r/onurasiliskender/yiome). This always gets the newest version; to stay on one version, add it after a colon, for example `onurasiliskender/yiome:0.1.0` (all versions are listed on the [Tags page](https://hub.docker.com/r/onurasiliskender/yiome/tags)). |
 
 </details>
 
@@ -87,19 +93,19 @@ docker rm -f yiome
 **4. Start yiome again, this time with your vault.** Copy the line below and replace `PATH-TO-YOUR-VAULT` with the path you copied. The path must stay inside the double quotes. (On Windows, **Copy as path** already adds quotes, so don't add a second pair.)
 
 ```bash
-docker run -d --name yiome --restart unless-stopped -p 127.0.0.1:8787:8000 -v yiome-data:/data -v "PATH-TO-YOUR-VAULT:/vault" <dockerhub-user>/yiome
+docker run -d --name yiome --restart unless-stopped -p 127.0.0.1:8787:8000 -v yiome-data:/data -v "PATH-TO-YOUR-VAULT:/vault" onurasiliskender/yiome
 ```
 
 For example, on a Mac:
 
 ```bash
-docker run -d --name yiome --restart unless-stopped -p 127.0.0.1:8787:8000 -v yiome-data:/data -v "/Users/jane/Documents/My Vault:/vault" <dockerhub-user>/yiome
+docker run -d --name yiome --restart unless-stopped -p 127.0.0.1:8787:8000 -v yiome-data:/data -v "/Users/jane/Documents/My Vault:/vault" onurasiliskender/yiome
 ```
 
 and on Windows:
 
 ```bash
-docker run -d --name yiome --restart unless-stopped -p 127.0.0.1:8787:8000 -v yiome-data:/data -v "C:\Users\jane\Documents\My Vault:/vault" <dockerhub-user>/yiome
+docker run -d --name yiome --restart unless-stopped -p 127.0.0.1:8787:8000 -v yiome-data:/data -v "C:\Users\jane\Documents\My Vault:/vault" onurasiliskender/yiome
 ```
 
 **5. Check it.** Open http://localhost:8787, click **Settings** at the bottom left. The Obsidian section should say **Vault connected**. Here you can also change the folder inside your vault where highlight files go.
@@ -115,7 +121,7 @@ Type these in the terminal.
 | Stop yiome | `docker stop yiome` |
 | Start yiome again | `docker start yiome` |
 | See what yiome is doing (for troubleshooting) | `docker logs yiome` |
-| Update to the newest version | `docker pull <dockerhub-user>/yiome`, then `docker rm -f yiome`, then the `docker run` line you used before |
+| Update to the newest version | `docker pull onurasiliskender/yiome`, then `docker rm -f yiome`, then the `docker run` line you used before |
 | Remove yiome but keep your library | `docker rm -f yiome` |
 | Delete your library for good (cannot be undone) | `docker volume rm yiome-data` |
 
@@ -123,7 +129,7 @@ You can also start, stop and remove yiome by clicking in Docker Desktop, under *
 
 ### Settings you can change (optional)
 
-Add these to the `docker run` line, before the last part (`<dockerhub-user>/yiome`). For example `-e TRANSCRIPT_LANGUAGES=en`.
+Add these to the `docker run` line, before the last part (`onurasiliskender/yiome`). For example `-e TRANSCRIPT_LANGUAGES=en`.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
