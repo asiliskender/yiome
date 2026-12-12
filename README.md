@@ -229,7 +229,7 @@ Changes that only touch `*.md`, `docs/` or `LICENSE` don't make a release.
 
 One-time setup in the GitHub repository (Settings → Secrets and variables → Actions):
 
-- variable `DOCKERHUB_USERNAME`: your Docker Hub user name,
+- `DOCKERHUB_USERNAME`: your Docker Hub user name (a variable or a secret),
 - secret `DOCKERHUB_TOKEN`: a Docker Hub access token with Read & Write access (Docker Hub → Account settings → Personal access tokens).
 
 Stack: FastAPI, SQLite with FTS5, readability-lxml, pypdf, youtube-transcript-api; React, Vite, TypeScript and pdf.js.
