@@ -841,5 +841,8 @@ if STATIC_DIR.is_dir():
             raise HTTPException(404)
         candidate = (STATIC_DIR / path).resolve()
         if path and candidate.is_file() and STATIC_DIR.resolve() in candidate.parents:
-            return FileResponse(candidate)
-        return FileResponse(STATIC_DIR / "index.html")
+            # Built assets have a content hash in their name, so they never change.
+            immutable = path.startswith("assets/")
+            return FileResponse(candidate, headers={"Cache-Control": "public, max-age=31536000, immutable" if immutable else "no-cache"})
+        # Always revalidate the page itself, so a new version shows up without a hard refresh.
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
