@@ -1,0 +1,35 @@
+# README-only changes don't make a release (see release.yml), so keep the
+# Docker Hub page in step with the README here.
+name: Docker Hub description
+
+on:
+  push:
+    branches: [main]
+    paths: [README.md]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  description:
+    name: Update the Docker Hub description
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout can't fetch SHA-256 repositories yet (actions/checkout#1843), so check out by hand.
+      - name: Check out
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "$REF"
+          git checkout -q FETCH_HEAD
+      - uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/yiome
+          short-description: Read-later and highlighting app that runs on your computer, with optional Obsidian export.
+          readme-filepath: ./README.md
+          enable-url-completion: true

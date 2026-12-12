@@ -21,6 +21,8 @@ from . import db, extract, feeds, obsidian
 
 STATIC_DIR = Path(os.environ.get("YIOME_STATIC_DIR", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 MAX_PDF_BYTES = 200 * 1024 * 1024
+# Set by the release build (see Dockerfile); "dev" for local builds.
+VERSION = os.environ.get("YIOME_VERSION") or "dev"
 
 Kind = Literal["article", "note", "pdf", "video"]
 Status = Literal["inbox", "archive"]
@@ -773,6 +775,7 @@ def _settings_out(conn: sqlite3.Connection) -> dict:
         "obsidian_auto_sync": s["obsidian_auto_sync"] == "1",
         "obsidian_enabled": s["obsidian_enabled"] == "1",
         "bookmarklet_token": s.get("bookmarklet_token", ""),
+        "version": VERSION,
         "vault_available": obsidian.vault_available(),
         "vault_path": os.environ.get("OBSIDIAN_VAULT_HOST_PATH") or str(obsidian.VAULT_DIR),
     }
@@ -828,7 +831,7 @@ def obsidian_preview(doc_id: int):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True}
+    return {"ok": True, "version": VERSION}
 
 
 # ---------- frontend ----------

@@ -229,6 +229,7 @@ export default function Settings() {
           ))}
         </ul>
       </section>
+      <p className="muted version">yiome {settings.version === "dev" ? "development build" : `v${settings.version}`}</p>
     </div>
   );
 }

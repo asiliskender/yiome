@@ -1,21 +1,32 @@
+# yiome, ready to run: download this file into an empty folder and run
+#   docker compose up -d
+# then open http://localhost:8787. Your library is kept in ./data next to this file.
+#
+# Settings go in a file called .env in the same folder (all optional), for example:
+#   OBSIDIAN_VAULT_PATH=/Users/jane/Documents/My Vault
+#   YIOME_PORT=8787
+#   TRANSCRIPT_LANGUAGES=en
+# See .env.example in the repository for every setting.
+
 services:
   yiome:
-    build: .
-    image: yiome:latest
+    image: onurasiliskender/yiome:${YIOME_VERSION:-latest}
     container_name: yiome
     restart: unless-stopped
+    # Linux: set YIOME_USER=1000:1000 (your `id -u`:`id -g`) in .env so vault files belong to you.
+    user: "${YIOME_USER:-0:0}"
     ports:
-      # Only reachable from this machine.
+      # Only reachable from this computer. Don't change 127.0.0.1: yiome has no login.
       - "127.0.0.1:${YIOME_PORT:-8787}:8000"
     environment:
       # Folder inside the vault that highlights are written to (can also be changed in Settings).
       OBSIDIAN_FOLDER: ${OBSIDIAN_FOLDER:-yiome}
       # Preferred transcript languages for YouTube videos, in order.
-      TRANSCRIPT_LANGUAGES: ${TRANSCRIPT_LANGUAGES:-tr,en}
+      TRANSCRIPT_LANGUAGES: ${TRANSCRIPT_LANGUAGES:-en}
       FEED_REFRESH_MINUTES: ${FEED_REFRESH_MINUTES:-60}
       FEED_RETENTION_DAYS: ${FEED_RETENTION_DAYS:-30}
-      # Shown in Settings so you can tell which vault is mounted.
-      OBSIDIAN_VAULT_HOST_PATH: ${OBSIDIAN_VAULT_PATH:-./vault}
+      # Shown in Settings so you can tell which vault is connected.
+      OBSIDIAN_VAULT_HOST_PATH: ${OBSIDIAN_VAULT_PATH:-}
     volumes:
       - ./data:/data
       # Optional: your Obsidian vault. Without OBSIDIAN_VAULT_PATH yiome runs without Obsidian.

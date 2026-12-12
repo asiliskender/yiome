@@ -1,0 +1,6 @@
+# For working on yiome: build the image from this repository instead of downloading it.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+services:
+  yiome:
+    image: yiome:dev
+    build: .

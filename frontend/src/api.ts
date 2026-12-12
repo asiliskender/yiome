@@ -110,6 +110,7 @@ export interface Settings {
   obsidian_enabled: boolean;
   /** Secret embedded in the bookmarklet so it can save from other sites. */
   bookmarklet_token: string;
+  version: string;
   vault_available: boolean;
   vault_path: string;
 }

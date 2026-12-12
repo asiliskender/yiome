@@ -1,0 +1,101 @@
+# Every merge to main is a release:
+#   1. run the full CI again on the merged commit,
+#   2. work out the next version from the commit message and tag it (vX.Y.Z),
+#   3. publish a GitHub release with notes,
+#   4. push the Docker image to Docker Hub as X.Y.Z, X.Y and latest.
+# Changes that only touch docs don't make a release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".env.example"
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  tag:
+    name: Version and tag
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.new_version }}
+      tag: ${{ steps.version.outputs.new_tag }}
+    steps:
+      - id: version
+        uses: mathieudutour/github-tag-action@v6.2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          default_bump: patch
+          tag_prefix: v
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${{ steps.version.outputs.new_tag }}" -R "${{ github.repository }}" --title "${{ steps.version.outputs.new_tag }}" --generate-notes --verify-tag
+
+  docker:
+    name: Push to Docker Hub
+    needs: tag
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout can't fetch SHA-256 repositories yet (actions/checkout#1843), so check out by hand.
+      - name: Check out
+        env:
+          REF: refs/tags/${{ needs.tag.outputs.tag }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "$REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %s'
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/yiome
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.tag.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.tag.outputs.version }}
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ needs.tag.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # The Docker Hub page shows this README. Needs a token with Read, Write & Delete access;
+      # a failure here doesn't undo the release.
+      - name: Update the Docker Hub description
+        continue-on-error: true
+        uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/yiome
+          short-description: Read-later and highlighting app that runs on your computer, with optional Obsidian export.
+          readme-filepath: ./README.md
+          enable-url-completion: true

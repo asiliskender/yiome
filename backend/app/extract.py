@@ -321,7 +321,7 @@ def extract_pdf(data: bytes, file_name: str) -> Extracted:
 def fetch_transcript(video_id: str) -> list[dict]:
     from youtube_transcript_api import YouTubeTranscriptApi
 
-    langs = [l.strip() for l in os.environ.get("TRANSCRIPT_LANGUAGES", "en,tr").split(",") if l.strip()]
+    langs = [l.strip() for l in os.environ.get("TRANSCRIPT_LANGUAGES", "en").split(",") if l.strip()]
     api = YouTubeTranscriptApi()
     try:
         fetched = api.fetch(video_id, languages=langs)

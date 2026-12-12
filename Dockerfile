@@ -8,7 +8,14 @@ RUN npm run build
 
 # ---- runtime ----
 FROM python:3.12-slim
-ENV PYTHONDONTWRITEBYTECODE=1 \
+# The release workflow passes the version number; local builds say "dev".
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="yiome" \
+      org.opencontainers.image.version=$VERSION \
+      org.opencontainers.image.source="https://github.com/asiliskender/yiome" \
+      org.opencontainers.image.licenses="MIT"
+ENV YIOME_VERSION=$VERSION \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     YIOME_DATA_DIR=/data \
     YIOME_STATIC_DIR=/app/static \
@@ -18,6 +25,8 @@ COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
 COPY --from=frontend /src/dist ./static
+# Writable for any user, so the image also runs with --user (e.g. to own vault files on Linux).
+RUN mkdir -p /data && chmod 1777 /data
 VOLUME ["/data"]
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
