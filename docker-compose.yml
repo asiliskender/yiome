@@ -8,11 +8,15 @@ services:
       # Only reachable from this machine.
       - "127.0.0.1:${YIOME_PORT:-8787}:8000"
     environment:
+      # Folder inside the vault that highlights are written to (can also be changed in Settings).
+      OBSIDIAN_FOLDER: ${OBSIDIAN_FOLDER:-yiome}
       # Preferred transcript languages for YouTube videos, in order.
       TRANSCRIPT_LANGUAGES: ${TRANSCRIPT_LANGUAGES:-tr,en}
       FEED_REFRESH_MINUTES: ${FEED_REFRESH_MINUTES:-60}
       FEED_RETENTION_DAYS: ${FEED_RETENTION_DAYS:-30}
+      # Shown in Settings so you can tell which vault is mounted.
+      OBSIDIAN_VAULT_HOST_PATH: ${OBSIDIAN_VAULT_PATH:-./vault}
     volumes:
       - ./data:/data
-      # Optional, for Obsidian: a folder that contains your vault(s). Pick the vault in Settings.
-      - ${OBSIDIAN_DIR:-./vaults}:/vaults
+      # Optional: your Obsidian vault. Without OBSIDIAN_VAULT_PATH yiome runs without Obsidian.
+      - ${OBSIDIAN_VAULT_PATH:-./vault}:/vault

@@ -12,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     YIOME_DATA_DIR=/data \
     YIOME_STATIC_DIR=/app/static \
-    YIOME_VAULTS_DIR=/vaults
+    OBSIDIAN_VAULT_DIR=/vault
 WORKDIR /app
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt

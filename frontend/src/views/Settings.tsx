@@ -1,27 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, notifyChanged, type Settings as SettingsT, type Tag, type Vault } from "../api";
-
-const OTHER = "__other__";
-
-/** Shown when Obsidian is on but no folder is shared with the container. */
-function ShareHelp() {
-  return (
-    <div className="share-help stack">
-      <p>
-        yiome runs in Docker, so it can only reach folders you share with it. Share the folder that contains your vault (or a parent
-        folder, such as <code>Documents</code>) at <code>/vaults</code>, restart yiome, then pick the vault here.
-      </p>
-      <div>
-        <strong>docker run</strong>: add
-        <pre>-v ~/Documents:/vaults</pre>
-      </div>
-      <div>
-        <strong>docker compose</strong>: set <code>OBSIDIAN_DIR</code> in <code>.env</code>
-        <pre>OBSIDIAN_DIR=/Users/you/Documents</pre>
-      </div>
-    </div>
-  );
-}
+import { api, notifyChanged, type Settings as SettingsT, type Tag } from "../api";
 
 export default function Settings() {
   const [settings, setSettings] = useState<SettingsT | null>(null);
@@ -30,9 +8,6 @@ export default function Settings() {
   const [err, setErr] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [vaults, setVaults] = useState<Vault[] | null>(null);
-  const [vaultChoice, setVaultChoice] = useState("");
-  const [otherPath, setOtherPath] = useState("");
   const bookmarklet = useRef<HTMLAnchorElement>(null);
 
   const loadTags = () => api.listTags().then(setTags);
@@ -41,7 +16,6 @@ export default function Settings() {
     api.getSettings().then((s) => {
       setSettings(s);
       setFolder(s.obsidian_folder);
-      setVaultChoice(s.obsidian_vault);
     });
     loadTags();
   }, []);
@@ -59,23 +33,11 @@ export default function Settings() {
       const s = await api.putSettings(patch);
       setSettings(s);
       setFolder(s.obsidian_folder);
-      setVaultChoice(s.obsidian_vault);
       setMsg("Saved.");
     } catch (e) {
       setErr((e as Error).message);
     }
   };
-
-  const loadVaults = () =>
-    api
-      .findVaults()
-      .then((r) => setVaults(r.vaults))
-      .catch((e) => setErr(e.message));
-
-  // Look for vaults once Obsidian is turned on and a folder is shared.
-  useEffect(() => {
-    if (settings?.obsidian_enabled && settings.folder_shared && vaults === null) loadVaults();
-  }, [settings?.obsidian_enabled, settings?.folder_shared]);
 
   const syncAll = async () => {
     setSyncing(true);
@@ -98,97 +60,47 @@ export default function Settings() {
       <h1>Settings</h1>
 
       <section className="card stack">
-        <div className="row between">
-          <h2>Obsidian</h2>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.obsidian_enabled}
-              onChange={(e) => save({ obsidian_enabled: e.target.checked })}
-              aria-label="Export highlights to Obsidian"
-            />
-            <span />
-          </label>
-        </div>
-        <p className="muted">
-          Optional. Writes every document's highlights as a Markdown file into a folder of your Obsidian vault and keeps it up to date.
-        </p>
-
-        {settings.obsidian_enabled && !settings.folder_shared && <ShareHelp />}
-
-        {settings.obsidian_enabled && settings.folder_shared && (
-          <>
-            <label className="field">
-              <span>Vault</span>
-              <div className="row gap">
-                <select
-                  style={{ flex: 1 }}
-                  value={vaultChoice}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setVaultChoice(v);
-                    if (v !== OTHER) save({ obsidian_vault: v });
-                  }}
-                >
-                  {!settings.obsidian_vault && <option value="">Choose a vault…</option>}
-                  {vaults?.map((v) => (
-                    <option key={v.path} value={v.path}>
-                      {v.label}
-                    </option>
-                  ))}
-                  {settings.obsidian_vault && !vaults?.some((v) => v.path === settings.obsidian_vault) && (
-                    <option value={settings.obsidian_vault}>{settings.obsidian_vault_label}</option>
-                  )}
-                  <option value={OTHER}>Another folder…</option>
-                </select>
-                <button className="btn" onClick={loadVaults} title="Look for vaults again">
-                  Rescan
-                </button>
-              </div>
-              {vaults !== null && vaults.length === 0 && (
-                <small className="muted">No Obsidian vault found in the shared folder. Choose “Another folder…” to type a path.</small>
-              )}
-            </label>
-            {vaultChoice === OTHER && (
-              <label className="field">
-                <span>Folder path, relative to the shared folder</span>
-                <div className="row gap">
-                  <input value={otherPath} onChange={(e) => setOtherPath(e.target.value)} placeholder="e.g. Obsidian/My Vault" />
-                  <button className="btn" onClick={() => save({ obsidian_vault: otherPath })} disabled={!otherPath.trim()}>
-                    Use
-                  </button>
-                </div>
-              </label>
-            )}
-            {settings.obsidian_vault && (
-              <p className={settings.vault_available ? "ok" : "error"}>
-                {settings.vault_available
-                  ? `Writing to ${settings.obsidian_vault_label}${settings.obsidian_folder ? `/${settings.obsidian_folder}` : ""}`
-                  : `${settings.obsidian_vault_label} is not available. Is the folder still shared with yiome?`}
-              </p>
-            )}
-            <label className="field">
-              <span>Folder for highlight files (inside the vault)</span>
-              <div className="row gap">
-                <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="e.g. Sources/yiome" />
-                <button className="btn" onClick={() => save({ obsidian_folder: folder })} disabled={folder === settings.obsidian_folder}>
-                  Save
-                </button>
-              </div>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={settings.obsidian_auto_sync} onChange={(e) => save({ obsidian_auto_sync: e.target.checked })} />
-              Write automatically when a highlight is added, changed or deleted
-            </label>
-            <p className="muted small">
-              Each document gets a <code>Title.md</code> file that yiome manages. Edits you make in those files are overwritten on the next sync; keep
-              your own notes in a separate file and link with <code>![[Title]]</code> or <code>[[Title#^yiome-h12]]</code>.
+        <h2>Obsidian</h2>
+        {!settings.vault_available ? (
+          <div className="share-help stack">
+            <p>
+              Optional. yiome can write every document's highlights as Markdown files into your Obsidian vault. To turn this on, mount your
+              vault into the container at <code>/vault</code> and restart yiome:
             </p>
             <div>
-              <button className="btn primary" onClick={syncAll} disabled={syncing || !settings.vault_available}>
-                {syncing ? "Writing…" : "Sync everything now"}
-              </button>
+              <strong>docker compose</strong>: set <code>OBSIDIAN_VAULT_PATH</code> in <code>.env</code>
+              <pre>OBSIDIAN_VAULT_PATH=/Users/you/Documents/MyVault</pre>
             </div>
+            <div>
+              <strong>docker run</strong>: add
+              <pre>-v /Users/you/Documents/MyVault:/vault</pre>
+            </div>
+          </div>
+        ) : (
+          <>
+        <p className="ok">Vault connected: {settings.vault_path}</p>
+        <label className="field">
+          <span>Folder for highlight files (inside the vault)</span>
+          <div className="row gap">
+            <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="e.g. Sources/yiome" />
+            <button className="btn" onClick={() => save({ obsidian_folder: folder })} disabled={folder === settings.obsidian_folder}>
+              Save
+            </button>
+          </div>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.obsidian_auto_sync} onChange={(e) => save({ obsidian_auto_sync: e.target.checked })} />
+          Write automatically when a highlight is added, changed or deleted
+        </label>
+        <p className="muted small">
+          Each document gets a <code>Title.md</code> file that yiome manages. Edits you make in those files are overwritten on the next sync; keep your own
+          notes in a separate file and link with <code>![[Title]]</code> or <code>[[Title#^yiome-h12]]</code>.
+        </p>
+        <div>
+          <button className="btn primary" onClick={syncAll} disabled={syncing || !settings.vault_available}>
+            {syncing ? "Writing…" : "Sync everything now"}
+          </button>
+        </div>
           </>
         )}
         {msg && <p className="ok">{msg}</p>}
