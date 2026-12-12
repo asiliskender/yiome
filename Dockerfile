@@ -25,6 +25,8 @@ COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
 COPY --from=frontend /src/dist ./static
+# Writable for any user, so the image also runs with --user (e.g. to own vault files on Linux).
+RUN mkdir -p /data && chmod 1777 /data
 VOLUME ["/data"]
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
