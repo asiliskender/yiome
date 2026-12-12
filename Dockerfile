@@ -8,7 +8,14 @@ RUN npm run build
 
 # ---- runtime ----
 FROM python:3.12-slim
-ENV PYTHONDONTWRITEBYTECODE=1 \
+# The release workflow passes the version number; local builds say "dev".
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="yiome" \
+      org.opencontainers.image.version=$VERSION \
+      org.opencontainers.image.source="https://github.com/asiliskender/yiome" \
+      org.opencontainers.image.licenses="MIT"
+ENV YIOME_VERSION=$VERSION \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     YIOME_DATA_DIR=/data \
     YIOME_STATIC_DIR=/app/static \

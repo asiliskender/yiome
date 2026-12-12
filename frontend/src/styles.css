@@ -1962,3 +1962,9 @@ mark.hl.flash {
   font-size: 15px;
   text-align: center;
 }
+
+.version {
+  margin: 8px 0 0;
+  font-size: 12px;
+  text-align: center;
+}

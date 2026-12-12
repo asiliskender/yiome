@@ -195,17 +195,41 @@ yiome_id: 2
 ```bash
 # backend (Python 3.12)
 cd backend && python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 YIOME_DATA_DIR=../data OBSIDIAN_VAULT_DIR=/path/to/vault uvicorn app.main:app --reload --port 8000
 
 # frontend (proxies /api to :8000)
 cd frontend && npm install && npm run dev
 ```
 
-Publish a multi-architecture image (Intel and Apple Silicon / ARM):
+Run the tests:
 
 ```bash
-docker buildx build --platform linux/amd64,linux/arm64 -t <dockerhub-user>/yiome:latest --push .
+cd backend && python -m pytest      # API, extraction, feeds, Obsidian
+cd frontend && npm test             # frontend helpers
 ```
+
+### How changes reach Docker Hub
+
+`main` is protected: every change goes through a short-lived branch and a pull request.
+
+1. Make a branch, commit, push, and open a pull request.
+2. GitHub runs the checks: backend tests, frontend tests and build, a Docker build that must start and answer, and a check of the PR title.
+3. Merge with **Squash and merge**. The PR title becomes the commit on `main` and decides the version:
+
+   | PR title starts with | Example | Version change |
+   | --- | --- | --- |
+   | `fix:` (or `docs:`, `chore:`, anything else) | `fix: keep scroll position` | 0.4.1 → 0.4.**2** |
+   | `feat:` | `feat: add RSS feeds` | 0.4.1 → 0.**5**.0 |
+   | `feat!:` or `BREAKING CHANGE` in the description | `feat!: new data format` | 0.4.1 → **1**.0.0 |
+
+4. On `main` the Release workflow runs the checks again, tags the commit (`v0.5.0`), publishes a GitHub release with notes, and pushes the image for Intel and ARM as `0.5.0`, `0.5` and `latest`.
+
+Changes that only touch `*.md`, `docs/` or `LICENSE` don't make a release.
+
+One-time setup in the GitHub repository (Settings → Secrets and variables → Actions):
+
+- variable `DOCKERHUB_USERNAME`: your Docker Hub user name,
+- secret `DOCKERHUB_TOKEN`: a Docker Hub access token with Read & Write access (Docker Hub → Account settings → Personal access tokens).
 
 Stack: FastAPI, SQLite with FTS5, readability-lxml, pypdf, youtube-transcript-api; React, Vite, TypeScript and pdf.js.
