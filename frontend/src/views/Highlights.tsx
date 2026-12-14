@@ -1,7 +1,7 @@
 import { Check, Copy, Highlighter, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, COLORS, copyToClipboard, formatTime, relativeDate, KIND_LABEL, notifyChanged, quoteText, type Color, type Highlight, type Kind, type Tag } from "../api";
+import { api, COLORS, copyToClipboard, formatTime, relativeDate, KIND_LABEL, notifyChanged, quoteText, type Color, type Highlight, type KindFilter, type Tag } from "../api";
 import { useDebounced } from "../hooks";
 
 export default function Highlights() {
@@ -18,7 +18,7 @@ export default function Highlights() {
 
   const tag = params.get("tag") ?? undefined;
   const color = (params.get("color") as Color | null) ?? undefined;
-  const kind = (params.get("kind") as Kind | null) ?? undefined;
+  const kind = (params.get("kind") as KindFilter | null) ?? undefined;
 
   useEffect(() => {
     api.listTags().then(setTags).catch(() => {});
@@ -68,7 +68,7 @@ export default function Highlights() {
   };
 
   const filtered = Boolean(q || tag || color || kind);
-  const kinds: (Kind | undefined)[] = [undefined, "article", "pdf", "video"];
+  const kinds: (KindFilter | undefined)[] = [undefined, "article", "pdf", "book", "video"];
 
   return (
     <div className="page">
@@ -79,7 +79,7 @@ export default function Highlights() {
           <div className="pill-row" role="group" aria-label="Source type">
             {kinds.map((k) => (
               <button key={k ?? "all"} className={`pill${kind === k ? " on" : ""}`} aria-pressed={kind === k} onClick={() => setParam("kind", k ?? null)}>
-                {k ? `${KIND_LABEL[k]}s` : "All"}
+                {k === "book" ? "Books" : k ? `${KIND_LABEL[k]}s` : "All"}
               </button>
             ))}
           </div>

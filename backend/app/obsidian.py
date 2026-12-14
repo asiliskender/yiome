@@ -23,6 +23,8 @@ def category_folder(conn: sqlite3.Connection, doc: sqlite3.Row) -> str:
         feed = conn.execute("SELECT title, url FROM feeds WHERE id = ?", (doc["feed_id"],)).fetchone()
         if feed:
             return f"Feeds/{safe_filename(feed['title'] or feed['url'], 'Feed')}"
+    if doc["kind"] == "pdf" and doc["is_book"]:
+        return "Books"
     return KIND_FOLDERS.get(doc["kind"], "Other")
 
 

@@ -122,3 +122,101 @@ def test_old_later_items_move_to_the_inbox(data_dir, no_network):
         conn.execute("UPDATE documents SET status = 'later'")
     with TestClient(main.app) as c:
         assert [d["status"] for d in c.get("/api/documents").json()["items"]] == ["inbox"]
+
+
+def fake_video(video_id="abcdefghijk", title="A video", duration=600):
+    return extract.Extracted(
+        kind="video", url=f"https://www.youtube.com/watch?v={video_id}", title=title, site_name="YouTube",
+        video_id=video_id, transcript=[], duration=duration,
+    )
+
+
+def test_sort_by_length_puts_articles_and_videos_on_one_scale(client, monkeypatch):
+    long_text = "word " * 2200  # 10 minutes of reading
+    short = fake_article("https://example.com/short", "Short")
+    long = fake_article("https://example.com/long", "Long")
+    long.content_text = long_text
+    clip = fake_video("aaaaaaaaaaa", "Clip", duration=120)  # 2 minutes
+    talk = fake_video("bbbbbbbbbbb", "Talk", duration=3600)  # an hour
+    for ex in (short, long, clip, talk):
+        monkeypatch.setattr(extract, "fetch_url", lambda u, ex=ex: ex)
+        assert client.post("/api/documents/url", json={"url": ex.url}).status_code == 201
+
+    titles = lambda **p: [d["title"] for d in client.get("/api/documents", params=p).json()["items"]]
+    # "Short" has 200 words: under a minute.
+    assert titles(sort="longest") == ["Talk", "Long", "Clip", "Short"]
+    assert titles(sort="shortest") == ["Short", "Clip", "Long", "Talk"]
+    assert titles(sort="longest", kind="video") == ["Talk", "Clip"]
+    videos = client.get("/api/documents", params={"kind": "video"}).json()["items"]
+    assert {d["title"]: d["duration"] for d in videos} == {"Clip": 120, "Talk": 3600}
+
+
+def test_videos_saved_before_durations_get_one_at_startup(data_dir, no_network):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    db.init_db()
+    transcript = [{"start": 0, "dur": 5, "text": "hi"}, {"start": 290, "dur": 10, "text": "bye"}]
+    with db.tx() as conn:
+        asked = db.insert_document(conn, fake_video("aaaaaaaaaaa", duration=None), [])
+        offline = db.insert_document(conn, fake_video("bbbbbbbbbbb", duration=None), [])
+        conn.execute("UPDATE documents SET transcript = ? WHERE id = ?", (json.dumps(transcript), offline))
+    no_network.setattr(extract, "fetch_youtube_duration", lambda vid: 754 if vid == "aaaaaaaaaaa" else None)
+
+    assert main.backfill_durations() == 2
+    with db.tx() as conn:
+        got = dict(conn.execute("SELECT id, duration FROM documents").fetchall())
+    # YouTube's own answer wins; without it, the end of the transcript is close enough.
+    assert got == {asked: 754, offline: 300}
+    with TestClient(main.app) as c:
+        assert c.get("/api/health").status_code == 200
+
+
+def fake_pdf(title="A paper"):
+    return extract.Extracted(kind="pdf", title=title, content_text="Some pages of text. " * 40, page_count=3)
+
+
+def test_pdfs_can_move_to_books_and_back(client, monkeypatch):
+    with db.tx() as conn:
+        paper = db.insert_document(conn, fake_pdf("A paper"), [])
+        novel = db.insert_document(conn, fake_pdf("A novel"), [])
+    article = save(client, monkeypatch)["id"]
+    client.post(f"/api/documents/{novel}/highlights", json={"text": "Some pages", "position": {"page": 1}})
+    (obsidian.VAULT_DIR / ".obsidian").mkdir(parents=True)
+    assert client.put("/api/settings", json={"obsidian_enabled": True}).status_code == 200
+    vault = obsidian.VAULT_DIR / "yiome"
+    client.post("/api/obsidian/sync")
+    assert (vault / "PDFs" / "A novel.md").exists()
+
+    titles = lambda kind: [d["title"] for d in client.get("/api/documents", params={"kind": kind}).json()["items"]]
+    r = client.patch(f"/api/documents/{novel}", json={"is_book": True})
+    assert r.status_code == 200 and r.json()["is_book"] is True
+    assert titles("book") == ["A novel"]
+    assert titles("pdf") == ["A paper"]
+    assert len(client.get("/api/documents").json()["items"]) == 3
+    # Its highlights stay, and its vault file moves to the Books folder.
+    hl = client.get("/api/highlights", params={"kind": "book"}).json()["items"]
+    assert [h["text"] for h in hl] == ["Some pages"]
+    assert not client.get("/api/highlights", params={"kind": "pdf"}).json()["items"]
+    assert (vault / "Books" / "A novel.md").exists()
+    assert not (vault / "PDFs" / "A novel.md").exists()
+
+    client.patch(f"/api/documents/{novel}", json={"is_book": False})
+    assert titles("book") == []
+    assert sorted(titles("pdf")) == ["A novel", "A paper"]
+    assert client.patch(f"/api/documents/{article}", json={"is_book": True}).status_code == 400
+
+
+def test_a_pdf_can_be_uploaded_straight_to_books(client):
+    from io import BytesIO
+
+    from pypdf import PdfWriter
+
+    w = PdfWriter()
+    w.add_blank_page(width=200, height=200)
+    buf = BytesIO()
+    w.write(buf)
+    r = client.post("/api/documents/pdf", files={"file": ("book.pdf", buf.getvalue(), "application/pdf")}, data={"book": "true"})
+    assert r.status_code == 201, r.text
+    assert [d["id"] for d in client.get("/api/documents", params={"kind": "book"}).json()["items"]] == [r.json()["id"]]

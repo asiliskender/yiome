@@ -2,8 +2,10 @@ import {
   Archive,
   ArrowLeft,
   BookmarkPlus,
+  BookOpen,
   ExternalLink,
   FileDown,
+  FileText,
   Inbox,
   Maximize2,
   Minimize2,
@@ -333,6 +335,16 @@ export default function Reader() {
                       <FileDown size={15} /> Open PDF file
                     </a>
                   )}
+                  {doc.kind === "pdf" && (
+                    <button
+                      onClick={() => {
+                        setShowMore(false);
+                        patchDoc({ is_book: !doc.is_book });
+                      }}
+                    >
+                      {doc.is_book ? <FileText size={15} /> : <BookOpen size={15} />} {doc.is_book ? "Move to PDFs" : "Move to Books"}
+                    </button>
+                  )}
                   {doc.kind !== "note" && (
                     <button
                       onClick={() => {
@@ -362,7 +374,7 @@ export default function Reader() {
           <div className="reader-source">
             {doc.feed_title && !doc.in_library && <span>{doc.feed_title}</span>}
             {source && source !== doc.feed_title && <span>{source}</span>}
-            {doc.kind !== "article" && <span>{KIND_LABEL[doc.kind]}</span>}
+            {doc.kind !== "article" && <span>{doc.is_book ? "Book" : KIND_LABEL[doc.kind]}</span>}
           </div>
           {editingTitle ? (
             <input

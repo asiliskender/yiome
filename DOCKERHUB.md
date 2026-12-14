@@ -8,10 +8,10 @@ A read-later and highlighting app that runs on your own computer. Save articles,
 
 ![yiome's library](https://raw.githubusercontent.com/asiliskender/yiome/main/docs/screenshot-library.png)
 
-- **Save anything:** web articles in a clean reader view, PDFs, YouTube videos with their transcript, and a bookmarklet to save the page you're on.
+- **Save anything:** web articles in a clean reader view, PDFs, books, YouTube videos with their transcript, and a bookmarklet to save the page you're on.
 - **Highlight and quote:** five colors, notes and tags; copy any highlight as a quote with its source.
 - **RSS feeds:** subscribe to blogs and newsletters; save the posts worth keeping.
-- **Search and organize:** full-text search over everything, Inbox / Archive, favorites and tags.
+- **Search and organize:** full-text search over everything, Inbox / Archive, favorites and tags; sort by length.
 - **Obsidian (optional):** one Markdown file per document in your vault, updated whenever highlights change.
 
 ## Quick start

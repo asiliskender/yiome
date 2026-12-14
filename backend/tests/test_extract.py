@@ -51,3 +51,24 @@ def test_extract_html_finds_title_and_body():
     assert ex.kind == "article"
     assert ex.title == "My essay"
     assert "worth reading" in ex.content_text
+
+
+def test_parse_iso_duration():
+    assert extract.parse_iso_duration("PT3M34S") == 214
+    assert extract.parse_iso_duration("PT1H2M3S") == 3723
+    assert extract.parse_iso_duration("PT45S") == 45
+    assert extract.parse_iso_duration("PT") is None
+    assert extract.parse_iso_duration("nonsense") is None
+
+
+def test_youtube_duration_from_watch_page():
+    html = '<meta itemprop="duration" content="PT3M34S"> ... "lengthSeconds":"213"'
+    assert extract.youtube_duration_from_html(html) == 214
+    assert extract.youtube_duration_from_html('{"lengthSeconds":"95"}') == 95
+    assert extract.youtube_duration_from_html("<html></html>") is None
+
+
+def test_transcript_duration_is_where_the_transcript_ends():
+    assert extract.transcript_duration([{"start": 0, "dur": 2, "text": "a"}, {"start": 118.4, "dur": 3.1, "text": "b"}]) == 122
+    assert extract.transcript_duration([]) is None
+    assert extract.transcript_duration(None) is None

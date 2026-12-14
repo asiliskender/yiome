@@ -64,9 +64,11 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
 - **The repository uses SHA-256 git objects.** `actions/checkout` cannot fetch these repositories (actions/checkout#1843), so every workflow checks out by hand with `git init --object-format=sha256` plus `git fetch`. Steps that need a checkout must keep that block.
 - **Highlight positions depend on the stored HTML.** Highlight positions in articles are offsets into the stored `content_html`. Never rewrite `content_html` of saved documents. Migrations may only change `content_text`, titles and descriptions.
 - **Obsidian is optional.** It is on only when a non-empty vault is mounted at `/vault` and `obsidian_enabled` is set. An empty `/vault` counts as no vault, because Compose creates an empty `./vault`.
-  - Files go under `<folder>/Articles|PDFs|Videos|Feeds/<feed>/`.
+  - Files go under `<folder>/Articles|PDFs|Books|Videos|Feeds/<feed>/`.
   - yiome only removes folders it created.
   - The vault path can't be picked from the UI: a container can't reach unmounted folders. The owner accepted mounting at `/vault`.
+- **Books are PDFs with `is_book = 1`**, not a separate kind: the `kind` CHECK constraint can't change without rebuilding the table. List filters treat `kind=book` and `kind=pdf` as two shelves (`_kind_clause` in `main.py`).
+- **Video length is `duration` in seconds.** It comes from the YouTube watch page, with the end of the transcript as a fallback. Videos saved before 0.2.0 get it at startup (`backfill_durations`).
 - **Feed items are documents with `in_library = 0`.** Saving, tagging or highlighting one sets `in_library = 1`.
 - **YouTube channel feeds return 503 for every client.** This is outside our control, so the README doesn't advertise them.
 - **The bookmarklet posts in the background.** It uses `fetch` with a `text/plain` body to `/api/bookmarklet`. That endpoint allows any origin but requires the secret `bookmarklet_token`, and deliberately returns no page content. Chrome asks once per site for Local Network Access. The fallback is a self-closing popup at `/save?close=1`.
@@ -81,7 +83,7 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
   - The logo is a pixel-art "yiome" wordmark with no icon. The favicon is a pixel "y".
   - Icons are Lucide. Favorites use the same plain icon as the rest of the menu.
 - **Sidebar:**
-  - Library (Articles / PDFs / Videos / Tags), Feed (feeds plus Manage feeds), Highlights, and a Pinned group with Favorites.
+  - Library (Articles / PDFs / Books / Videos / Tags), Feed (feeds plus Manage feeds), Highlights, and a Pinned group with Favorites.
   - A hide toggle, also on the `[` key.
 - **Statuses:** only Inbox and Archive. Later was removed: the inbox is already "to read".
 - **Notes:** users can't create standalone notes any more. Old ones stay readable.
@@ -102,3 +104,4 @@ All of this happened on 2026-12-12 unless noted.
    - A backup guide, a no-password warning and screenshots were added.
    - Running with `--user` / `YIOME_USER` works.
 8. Detailed screenshots under each README feature, `DOCKERHUB.md` for the Docker Hub overview, this file. Releases now happen only for `fix:` and `feat:` commits.
+9. On 2026-12-14, for 0.2.0: sort by length (Longest / Shortest, in minutes to read or watch), video lengths in the library, and Books as a shelf for PDFs.

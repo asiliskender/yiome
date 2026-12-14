@@ -30,13 +30,17 @@ Select text and pick one of five colors, then add a note and tags. Every highlig
 
 ### Videos
 
-Highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump to that moment, or add a note at the current moment.
+Highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump to that moment, or add a note at the current moment. The library shows each video's length.
 
 <img src="docs/screenshot-video.png" alt="A YouTube talk on large language models with its transcript below; each highlight shows its timestamp in the panel on the right">
 
 ### PDFs
 
 PDFs are rendered page by page; highlights sit on the page and keep the page number.
+
+### Books
+
+Books are PDFs on their own shelf, so long reads don't get lost among papers and handouts. Tick **It's a book** when you upload one, or move any PDF you already have with the book button on it in the list (or **Move to Books** in the reader's **⋯** menu). Its highlights come with it, and you can move it back to PDFs the same way.
 
 <img src="docs/screenshot-pdf.png" alt="The Attention Is All You Need paper open as a PDF, with highlighted phrases in the abstract and their page numbers in the panel on the right">
 
@@ -48,7 +52,7 @@ Subscribe to blogs and newsletters; a site address is enough, yiome finds the fe
 
 ### Search, filter and organize
 
-Full-text search over titles, content, authors, highlights and notes. Filter by type, tag, status and highlight color. Keep documents in **Inbox** or **Archive**, star favorites, tag documents and highlights, and pick up where you stopped reading. All your highlights from every source are on one page.
+Full-text search over titles, content, authors, highlights and notes. Filter by type, tag, status and highlight color. Sort by date, title or length: **Longest** and **Shortest** put articles, PDFs and videos on one scale, minutes to read or to watch. Keep documents in **Inbox** or **Archive**, star favorites, tag documents and highlights, and pick up where you stopped reading. All your highlights from every source are on one page.
 
 <img src="docs/screenshot-highlights.png" alt="The Highlights page: highlights as quote cards in columns, each with its color, note, tags and source, with filters for source type, tag and color">
 
@@ -227,6 +231,7 @@ Each document with highlights becomes one Markdown file, sorted into a subfolder
 yiome/                     ← the folder you chose in Settings
 ├── Articles/
 ├── PDFs/
+├── Books/
 ├── Videos/
 └── Feeds/
     └── <feed name>/       ← posts you saved from an RSS feed

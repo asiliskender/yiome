@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BookOpen,
   ChevronRight,
   CirclePlus,
   FileText,
@@ -141,6 +142,7 @@ export default function Sidebar({ onAdd, onHelp, onCollapse }: Props) {
           <div className="nav-children">
             {child("/?kind=article", "Articles", small(Newspaper))}
             {child("/?kind=pdf", "PDFs", small(FileText))}
+            {child("/?kind=book", "Books", small(BookOpen))}
             {child("/?kind=video", "Videos", small(PlayCircle))}
             <button className="nav-item child level-1 as-button" onClick={() => toggle("tags")} aria-expanded={open.tags}>
               {small(TagIcon)}
