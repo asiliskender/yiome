@@ -37,34 +37,42 @@ export default function HighlightPanel({ doc, highlights, onSelect, onEdit }: Pr
       )}
       <ul>
         {sorted.map((h) => (
-          <li key={h.id} className={`hl-card hl-border-${h.color}`} onClick={() => onSelect(h)}>
-            <div className="hl-text">{h.text}</div>
-            {h.note && <div className="hl-note">{h.note}</div>}
-            <div className="row between">
+          <li key={h.id} className="quote-card compact" onClick={() => onSelect(h)}>
+            <div className="quote-head">
+              <span className={`quote-mark qm-${h.color}`} aria-hidden="true">
+                “
+              </span>
+              {doc.kind === "pdf" && h.position.page && <span className="quote-meta">p. {h.position.page}</span>}
+              {doc.kind === "video" && h.position.time !== undefined && (
+                <span className="quote-meta quote-time">
+                  <Play size={10} /> {formatTime(h.position.time)}
+                </span>
+              )}
+              <span className="quote-actions">
+                <button
+                  className="icon-btn"
+                  title="Edit"
+                  aria-label="Edit"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEdit(h, (e.currentTarget as HTMLElement).getBoundingClientRect());
+                  }}
+                >
+                  <Pencil size={14} />
+                </button>
+              </span>
+            </div>
+            <blockquote>{h.text}</blockquote>
+            {h.note && <p className="quote-note">{h.note}</p>}
+            {h.tags.length > 0 && (
               <div className="chips">
-                {doc.kind === "pdf" && h.position.page && <span className="chip small plain">p. {h.position.page}</span>}
-                {doc.kind === "video" && h.position.time !== undefined && (
-                  <span className="chip small plain">
-                    <Play size={10} /> {formatTime(h.position.time)}
-                  </span>
-                )}
                 {h.tags.map((t) => (
                   <span key={t} className="chip small">
                     #{t}
                   </span>
                 ))}
               </div>
-              <button
-                className="icon-btn"
-                title="Edit"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEdit(h, (e.currentTarget as HTMLElement).getBoundingClientRect());
-                }}
-              >
-                <Pencil size={14} />
-              </button>
-            </div>
+            )}
           </li>
         ))}
       </ul>

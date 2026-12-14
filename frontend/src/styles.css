@@ -968,21 +968,6 @@ mark.hl.flash {
     box-shadow: 0 0 0 0 transparent;
   }
 }
-.hl-border-yellow {
-  border-left-color: var(--solid-yellow) !important;
-}
-.hl-border-green {
-  border-left-color: var(--solid-green) !important;
-}
-.hl-border-blue {
-  border-left-color: var(--solid-blue) !important;
-}
-.hl-border-pink {
-  border-left-color: var(--solid-pink) !important;
-}
-.hl-border-purple {
-  border-left-color: var(--solid-purple) !important;
-}
 
 .swatch {
   width: 20px;
@@ -1175,6 +1160,11 @@ mark.hl.flash {
   white-space: nowrap;
   flex-shrink: 0;
 }
+.quote-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .quote-actions {
   margin-left: auto;
   display: flex;
@@ -1194,17 +1184,6 @@ mark.hl.flash {
     opacity: 1;
   }
 }
-.hl-note {
-  font-size: 13px;
-  color: var(--text-2);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 6px 9px;
-  margin: 0 0 10px;
-  white-space: pre-wrap;
-}
-
 /* ---------- reader ---------- */
 .reader {
   display: grid;
@@ -1321,33 +1300,40 @@ mark.hl.flash {
   flex-direction: column;
   gap: 8px;
 }
-.hl-card {
-  background: var(--raised);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 10px 6px 12px;
+.hl-panel .quote-card {
   cursor: pointer;
-  font-size: 13px;
 }
-.hl-card:hover {
+.hl-panel .quote-card:hover {
   border-color: var(--border-strong);
 }
-.hl-card .hl-text {
-  font-family: var(--serif);
+.quote-card.compact {
+  padding: 10px 12px 12px 14px;
+  gap: 6px;
+}
+.quote-card.compact .quote-mark {
+  font-size: 28px;
+  height: 16px;
+  margin-top: 2px;
+}
+.quote-card.compact blockquote {
   font-size: 14.5px;
-  line-height: 1.5;
+  line-height: 1.55;
   display: -webkit-box;
   -webkit-line-clamp: 6;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  margin-bottom: 6px;
 }
-.hl-card .hl-note {
+.quote-card.compact .quote-note {
   font-size: 12.5px;
-  margin-bottom: 6px;
 }
-
+.quote-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  font-size: 12px;
+  color: var(--muted);
+}
 /* PDF */
 .pdf-pages {
   display: flex;
