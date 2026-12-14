@@ -13,7 +13,7 @@
 A read-later and highlighting app that runs on your own computer. Save articles, PDFs, YouTube videos and RSS feeds, highlight and annotate them, and (optionally) have every highlight written to your Obsidian vault. Your library stays on your machine.
 
 <p align="center">
-  <img src="docs/screenshot-library.png" alt="yiome's library: saved articles, a PDF and a YouTube video as cards, with RSS feeds and tags in the sidebar">
+  <img src="docs/screenshot-library.png" alt="yiome's library: saved AI papers, a YouTube talk and articles as cards, with RSS feeds in the sidebar">
 </p>
 
 ## Features
@@ -26,25 +26,25 @@ Web articles open in a clean reader view, without ads or menus. PDFs can be uplo
 
 Select text and pick one of five colors, then add a note and tags. Every highlight is listed next to the text, and you can copy any of them as a formatted quote with its source. Shortcuts: `H` highlight, `N` highlight + note.
 
-<img src="docs/screenshot-reader.png" alt="Reading an article: passages highlighted in blue, yellow and green, with their notes in the panel on the right">
+<img src="docs/screenshot-reader.png" alt="Reading an article about AI agents: a highlighted passage in the text, and highlights with notes and tags in the panel on the right">
 
 ### Videos
 
 Highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump to that moment, or add a note at the current moment.
 
-<img src="docs/screenshot-video.png" alt="A YouTube video with its transcript below; a highlighted line shows its timestamp in the panel on the right">
+<img src="docs/screenshot-video.png" alt="A YouTube talk on large language models with its transcript below; each highlight shows its timestamp in the panel on the right">
 
 ### PDFs
 
 PDFs are rendered page by page; highlights sit on the page and keep the page number.
 
-<img src="docs/screenshot-pdf.png" alt="A research paper open as a PDF, with a highlighted sentence in the abstract and its page number in the panel on the right">
+<img src="docs/screenshot-pdf.png" alt="The Attention Is All You Need paper open as a PDF, with highlighted phrases in the abstract and their page numbers in the panel on the right">
 
 ### RSS feeds
 
 Subscribe to blogs and newsletters; a site address is enough, yiome finds the feed. New posts land in **Feed**, apart from your library. Save the ones worth keeping with one click, or by highlighting them. Feeds refresh every hour, the full text is fetched when a feed only has a teaser, and OPML import/export moves your subscriptions between readers.
 
-<img src="docs/screenshot-feed.png" alt="The Feed page: new posts from subscribed blogs as cards, with New, Seen and All tabs">
+<img src="docs/screenshot-feed.png" alt="The Feed page: new posts from subscribed AI blogs as cards, with New, Seen and All tabs">
 
 ### Search, filter and organize
 
