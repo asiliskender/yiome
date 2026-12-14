@@ -1,5 +1,5 @@
 import { Check, Copy, Highlighter, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, COLORS, copyToClipboard, formatTime, relativeDate, KIND_LABEL, notifyChanged, quoteText, type Color, type Highlight, type Kind, type Tag } from "../api";
 import { useDebounced } from "../hooks";
@@ -13,6 +13,8 @@ export default function Highlights() {
   const [tags, setTags] = useState<Tag[]>([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState<number | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [colCount, setColCount] = useState(3);
 
   const tag = params.get("tag") ?? undefined;
   const color = (params.get("color") as Color | null) ?? undefined;
@@ -38,6 +40,19 @@ export default function Highlights() {
     };
   }, [debouncedQ, tag, color, kind]);
 
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = entry.contentRect.width;
+      setColCount(w >= 900 ? 3 : w >= 560 ? 2 : 1);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const columns = useMemo(() => toColumns(items, colCount), [items, colCount]);
+
   const setParam = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -52,34 +67,40 @@ export default function Highlights() {
     notifyChanged();
   };
 
+  const filtered = Boolean(q || tag || color || kind);
+  const kinds: (Kind | undefined)[] = [undefined, "article", "pdf", "video"];
+
   return (
     <div className="page">
       <header className="page-head">
-        <h1>Highlights &amp; quotes</h1>
+        <h1>Highlights</h1>
         <div className="toolbar">
-          <input className="search" type="search" placeholder="Search highlights and notes…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select aria-label="Tag" value={tag ?? ""} onChange={(e) => setParam("tag", e.target.value || null)}>
-            <option value="">All tags</option>
-            {tags.map((t) => (
-              <option key={t.id} value={t.name}>
-                #{t.name}
-              </option>
+          <input className="search hl-search" type="search" placeholder="Search highlights and notes…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="pill-row" role="group" aria-label="Source type">
+            {kinds.map((k) => (
+              <button key={k ?? "all"} className={`pill${kind === k ? " on" : ""}`} aria-pressed={kind === k} onClick={() => setParam("kind", k ?? null)}>
+                {k ? `${KIND_LABEL[k]}s` : "All"}
+              </button>
             ))}
-          </select>
-          <select aria-label="Type" value={kind ?? ""} onChange={(e) => setParam("kind", e.target.value || null)}>
-            <option value="">All sources</option>
-            {(["article", "pdf", "video"] as Kind[]).map((k) => (
-              <option key={k} value={k}>
-                {KIND_LABEL[k]}
-              </option>
-            ))}
-          </select>
-          <div className="color-row" role="group" aria-label="Color">
+          </div>
+          <span className="toolbar-spacer" />
+          {tags.length > 0 && (
+            <select aria-label="Tag" value={tag ?? ""} onChange={(e) => setParam("tag", e.target.value || null)}>
+              <option value="">All tags</option>
+              {tags.map((t) => (
+                <option key={t.id} value={t.name}>
+                  #{t.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="color-row small" role="group" aria-label="Color">
             {COLORS.map((c) => (
               <button
                 key={c}
                 className={`swatch hl-${c}${color === c ? " selected" : ""}`}
                 aria-label={c}
+                title={`Only ${c}`}
                 aria-pressed={color === c}
                 onClick={() => setParam("color", color === c ? null : c)}
               />
@@ -88,60 +109,78 @@ export default function Highlights() {
         </div>
       </header>
 
-      <div className="muted small">{loading ? "Loading…" : `${total} highlights`}</div>
+      <div className="muted small">{loading ? "Loading…" : `${total} ${total === 1 ? "highlight" : "highlights"}`}</div>
 
-      <ul className="quote-list">
-        {items.map((h) => (
-          <li key={h.id} className={`quote-card hl-border-${h.color}`}>
-            <blockquote>{h.text}</blockquote>
-            {h.note && <p className="hl-note">{h.note}</p>}
-            <div className="row between wrap">
-              <div className="quote-source">
-                <Link to={`/doc/${h.document_id}?hl=${h.id}`}>{h.doc_title}</Link>
-                {h.doc_author && <span className="muted"> · {h.doc_author}</span>}
-                {h.doc_kind === "video" && h.position.time !== undefined && <span className="muted"> · {formatTime(h.position.time)}</span>}
-                {h.doc_kind === "pdf" && h.position.page && <span className="muted"> · p. {h.position.page}</span>}
-                <span className="muted"> · {relativeDate(h.created_at)}</span>
-              </div>
-              <div className="row gap">
-                {h.tags.map((t) => (
-                  <span key={t} className="chip small">
-                    #{t}
+      <div className="quote-grid" ref={gridRef}>
+        {columns.map((col, i) => (
+          <div key={i} className="quote-col">
+            {col.map((h) => (
+              <article key={h.id} className="quote-card">
+                <span className={`quote-mark qm-${h.color}`} aria-hidden="true">
+                  “
+                </span>
+                <blockquote>{h.text}</blockquote>
+                {h.note && <p className="quote-note">{h.note}</p>}
+                {h.tags.length > 0 && (
+                  <div className="chips">
+                    {h.tags.map((t) => (
+                      <span key={t} className="chip small">
+                        #{t}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <footer className="quote-foot">
+                  <Link className="quote-src" to={`/doc/${h.document_id}?hl=${h.id}`} title={h.doc_title}>
+                    {h.doc_title}
+                  </Link>
+                  <span className="quote-meta">
+                    {h.doc_kind === "video" && h.position.time !== undefined && <>· {formatTime(h.position.time)} </>}
+                    {h.doc_kind === "pdf" && h.position.page && <>· p. {h.position.page} </>}· {relativeDate(h.created_at)}
                   </span>
-                ))}
-                <button
-                  className="btn small"
-                  onClick={async () => {
-                    await copyToClipboard(quoteText(h));
-                    setCopied(h.id);
-                    setTimeout(() => setCopied(null), 1500);
-                  }}
-                >
-                  {copied === h.id ? (
-                    <>
-                      <Check size={13} /> Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy size={13} /> Copy
-                    </>
-                  )}
-                </button>
-                <button className="icon-btn danger" title="Delete" onClick={() => remove(h)}>
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-          </li>
+                  <span className="quote-actions">
+                    <button
+                      className="icon-btn"
+                      title={copied === h.id ? "Copied" : "Copy"}
+                      aria-label="Copy"
+                      onClick={async () => {
+                        await copyToClipboard(quoteText(h));
+                        setCopied(h.id);
+                        setTimeout(() => setCopied(null), 1500);
+                      }}
+                    >
+                      {copied === h.id ? <Check size={14} /> : <Copy size={14} />}
+                    </button>
+                    <button className="icon-btn danger" title="Delete" aria-label="Delete" onClick={() => remove(h)}>
+                      <Trash2 size={14} />
+                    </button>
+                  </span>
+                </footer>
+              </article>
+            ))}
+          </div>
         ))}
-      </ul>
+      </div>
       {!loading && items.length === 0 && (
         <div className="empty-state">
           <Highlighter size={36} strokeWidth={1.25} />
-          <h2>{q ? "No matching highlights" : "No highlights yet"}</h2>
-          <p>{q ? "Try different words." : "Open a document and select some text to start."}</p>
+          <h2>{filtered ? "No matching highlights" : "No highlights yet"}</h2>
+          <p>{filtered ? "Try a different search or filter." : "Open a document and select some text to start."}</p>
         </div>
       )}
     </div>
   );
+}
+
+/** Splits highlights into columns, newest first, always adding to the shortest column so cards read left to right. */
+function toColumns(items: Highlight[], count: number): Highlight[][] {
+  const cols: Highlight[][] = Array.from({ length: count }, () => []);
+  const heights = new Array(count).fill(0);
+  for (const h of items) {
+    let i = 0;
+    for (let j = 1; j < count; j++) if (heights[j] < heights[i]) i = j;
+    cols[i].push(h);
+    heights[i] += 120 + h.text.length + h.note.length * 0.8 + (h.tags.length ? 24 : 0);
+  }
+  return cols;
 }
