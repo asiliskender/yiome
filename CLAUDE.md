@@ -40,7 +40,7 @@ A self-hosted read-later and highlighting app, similar to Readwise Reader. It sa
 - `.github/workflows/`:
   - `ci.yml`: backend tests, frontend tests and build, Docker build plus a health check.
   - `pr-title.yml`
-  - `release.yml`: on `main`, CI again, then tag, GitHub release and multi-arch push as `X.Y.Z`, `X.Y` and `latest`.
+  - `release.yml`: on `main`, CI again, then tag, GitHub release and multi-arch push as `X.Y.Z` and `latest`. No `X.Y` tags: the owner wants only exact versions plus `latest`.
   - `dockerhub-description.yml`: pushes `DOCKERHUB.md` to the Docker Hub overview.
 - `README.md`: the full guide, written for non-technical users step by step. Keep it that clear.
 - `DOCKERHUB.md`: the short version shown on Docker Hub. Images in it need absolute URLs.

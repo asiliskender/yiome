@@ -3,7 +3,7 @@
 #   1. run the full CI again on the merged commit,
 #   2. work out the next version and tag it (vX.Y.Z),
 #   3. publish a GitHub release with notes,
-#   4. push the Docker image to Docker Hub as X.Y.Z, X.Y and latest.
+#   4. push the Docker image to Docker Hub as X.Y.Z and latest.
 # Anything else ("docs:", "chore:", "ci:", "test:", "refactor:" ...) runs the checks and stops.
 name: Release
 
@@ -78,7 +78,6 @@ jobs:
           images: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/yiome
           tags: |
             type=semver,pattern={{version}},value=${{ needs.tag.outputs.version }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.tag.outputs.version }}
             type=raw,value=latest
       - uses: docker/build-push-action@v6
         with:
