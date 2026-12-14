@@ -147,6 +147,10 @@ LATER_COLUMNS = {
     "in_library": "INTEGER NOT NULL DEFAULT 1",
     "feed_id": "INTEGER REFERENCES feeds(id) ON DELETE SET NULL",
     "published_at": "TEXT",
+    # Video length in seconds; NULL when not known yet.
+    "duration": "INTEGER",
+    # A PDF filed under Books instead of PDFs. Only the shelf changes, never the file.
+    "is_book": "INTEGER NOT NULL DEFAULT 0",
 }
 
 
@@ -198,19 +202,20 @@ def tx() -> Iterator[sqlite3.Connection]:
 # ---------- documents ----------
 
 def insert_document(conn: sqlite3.Connection, ex, tags: list[str], file_name: str | None = None,
-                    in_library: int = 1, feed_id: int | None = None, published_at: str | None = None) -> int:
+                    in_library: int = 1, feed_id: int | None = None, published_at: str | None = None,
+                    is_book: bool = False) -> int:
     """Insert an extract.Extracted as a document and return its id."""
     cur = conn.execute(
         """INSERT INTO documents (kind, title, url, author, site_name, description, image_url, content_html,
              content_text, file_name, page_count, video_id, transcript, transcript_error, word_count,
-             in_library, feed_id, published_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             in_library, feed_id, published_at, duration, is_book)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             ex.kind, ex.title, ex.url, ex.author, ex.site_name, ex.description, ex.image_url, ex.content_html,
             ex.content_text, file_name, ex.page_count, ex.video_id,
             json.dumps(ex.transcript, ensure_ascii=False) if ex.transcript is not None else None,
             ex.transcript_error, len(re.findall(r"\w+", ex.content_text, flags=re.UNICODE)),
-            in_library, feed_id, published_at,
+            in_library, feed_id, published_at, ex.duration, int(is_book and ex.kind == "pdf"),
         ),
     )
     doc_id = cur.lastrowid

@@ -16,6 +16,7 @@ export default function AddDialog({ onClose, initialTab = "url" }: { onClose: ()
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [asBook, setAsBook] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,7 +37,7 @@ export default function AddDialog({ onClose, initialTab = "url" }: { onClose: ()
         id = (await api.saveUrl(url.trim(), tags)).id;
       } else {
         if (!file) throw new Error("Choose a PDF file.");
-        id = (await api.uploadPdf(file, tags)).id;
+        id = (await api.uploadPdf(file, tags, asBook)).id;
       }
       notifyChanged();
       onClose();
@@ -120,6 +121,13 @@ export default function AddDialog({ onClose, initialTab = "url" }: { onClose: ()
           >
             <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
             {file ? <strong>{file.name}</strong> : <span>Drop a PDF here or click to choose one</span>}
+          </label>
+        )}
+
+        {tab === "pdf" && (
+          <label className="check">
+            <input type="checkbox" checked={asBook} onChange={(e) => setAsBook(e.target.checked)} />
+            It's a book: put it in Books
           </label>
         )}
 

@@ -25,6 +25,8 @@ MAX_PDF_BYTES = 200 * 1024 * 1024
 VERSION = os.environ.get("YIOME_VERSION") or "dev"
 
 Kind = Literal["article", "note", "pdf", "video"]
+# What the list can filter on: the kinds, plus Books, which are PDFs on their own shelf.
+KindFilter = Literal["article", "note", "pdf", "video", "book"]
 Status = Literal["inbox", "archive"]
 Color = Literal["yellow", "green", "blue", "pink", "purple"]
 
@@ -53,6 +55,31 @@ def _migrate_content() -> None:
                     continue
                 conn.execute("UPDATE documents SET description = ? WHERE id = ?", (ex.description, row["id"]))
         db.set_setting(conn, "migration_content_v2", "1")
+
+
+def backfill_durations() -> int:
+    """Find the length of videos saved before durations were stored. Returns how many were filled."""
+    with db.tx() as conn:
+        rows = conn.execute(
+            "SELECT id, video_id, transcript FROM documents WHERE kind = 'video' AND duration IS NULL"
+        ).fetchall()
+    filled = 0
+    for row in rows:
+        seconds = extract.fetch_youtube_duration(row["video_id"]) if row["video_id"] else None
+        if not seconds:
+            seconds = extract.transcript_duration(json.loads(row["transcript"]) if row["transcript"] else None)
+        if seconds:
+            with db.tx() as conn:
+                conn.execute("UPDATE documents SET duration = ? WHERE id = ?", (seconds, row["id"]))
+            filled += 1
+    return filled
+
+
+async def _backfill_durations() -> None:
+    try:
+        await asyncio.to_thread(backfill_durations)
+    except Exception as exc:
+        print(f"[yiome] Could not look up video lengths: {exc}")
 
 
 async def _feed_loop() -> None:
@@ -87,7 +114,9 @@ async def lifespan(_: FastAPI):
             db.set_setting(conn, "bookmarklet_token", secrets.token_urlsafe(18))
     _migrate_content()
     task = asyncio.create_task(_feed_loop()) if feeds.REFRESH_MINUTES > 0 else None
+    backfill = asyncio.create_task(_backfill_durations())
     yield
+    backfill.cancel()
     if task:
         task.cancel()
 
@@ -111,6 +140,7 @@ class DocumentPatch(BaseModel):
     content: str | None = None  # notes only
     tags: list[str] | None = None
     in_library: Literal[True] | None = None  # save a feed item to the library
+    is_book: bool | None = None  # PDFs only: move to Books, or back to PDFs
 
 
 class HighlightIn(BaseModel):
@@ -149,11 +179,27 @@ class FeedPatch(BaseModel):
 
 LIST_COLUMNS = (
     "d.id, d.kind, d.title, d.url, d.author, d.site_name, d.description, d.image_url, d.status, "
-    "d.favorite, d.progress, d.word_count, d.page_count, d.created_at, d.updated_at, "
+    "d.favorite, d.progress, d.word_count, d.page_count, d.duration, d.is_book, d.created_at, d.updated_at, "
     "substr(d.content_text, 1, 280) AS excerpt, d.in_library, d.feed_id, d.published_at, "
     "(SELECT f.title FROM feeds f WHERE f.id = d.feed_id) AS feed_title, "
     "(SELECT COUNT(*) FROM highlights h WHERE h.document_id = d.id) AS highlight_count"
 )
+
+
+# Minutes it takes to read or watch a document, so articles, PDFs and videos sort on one scale.
+# Words are read at 220 per minute, as in the frontend's readingMinutes.
+LENGTH_MINUTES = (
+    "(CASE WHEN d.kind = 'video' THEN coalesce(d.duration, 0) / 60.0 ELSE d.word_count / 220.0 END)"
+)
+
+
+def _kind_clause(kind: str) -> tuple[str, list]:
+    """SQL filter and its parameters for a KindFilter on documents `d`."""
+    if kind == "book":
+        return "(d.kind = 'pdf' AND d.is_book = 1)", []
+    if kind == "pdf":
+        return "(d.kind = 'pdf' AND d.is_book = 0)", []
+    return "d.kind = ?", [kind]
 
 
 def _plain_markdown(md: str) -> str:
@@ -170,6 +216,7 @@ def _doc_summary(row: sqlite3.Row, tags: list[str]) -> dict:
     out = dict(row)
     out["favorite"] = bool(out["favorite"])
     out["in_library"] = bool(out["in_library"])
+    out["is_book"] = bool(out["is_book"])
     if out["kind"] == "note":
         out["excerpt"] = _plain_markdown(out["excerpt"] or "")
     out["tags"] = tags
@@ -200,6 +247,7 @@ def _full_doc(conn: sqlite3.Connection, doc_id: int) -> dict:
     tag_map = db.highlight_tags(conn, [h["id"] for h in hls])
     out["highlights"] = [_highlight_out(h, tag_map[h["id"]]) for h in hls]
     out["in_library"] = bool(out["in_library"])
+    out["is_book"] = bool(out["is_book"])
     feed = conn.execute("SELECT title FROM feeds WHERE id = ?", (row["feed_id"],)).fetchone() if row["feed_id"] else None
     out["feed_title"] = feed["title"] if feed else None
     out["has_file"] = bool(row["file_name"])
@@ -237,13 +285,13 @@ def _sync(conn: sqlite3.Connection, doc_id: int) -> None:
 @app.get("/api/documents")
 def list_documents(
     q: str = "",
-    kind: Kind | None = None,
+    kind: KindFilter | None = None,
     status: Status | None = None,
     tag: str | None = None,
     favorite: bool = False,
     feed: bool = False,
     feed_id: int | None = None,
-    sort: Literal["newest", "oldest", "title", "updated"] = "newest",
+    sort: Literal["newest", "oldest", "title", "updated", "longest", "shortest"] = "newest",
     limit: int = 200,
     offset: int = 0,
 ):
@@ -254,8 +302,9 @@ def list_documents(
         where.append("d.feed_id = ?")
         params.append(feed_id)
     if kind:
-        where.append("d.kind = ?")
-        params.append(kind)
+        clause, args = _kind_clause(kind)
+        where.append(clause)
+        params += args
     if status:
         where.append("d.status = ?")
         params.append(status)
@@ -283,6 +332,8 @@ def list_documents(
         "oldest": f"{when} ASC, d.id ASC",
         "title": "d.title COLLATE NOCASE ASC",
         "updated": "d.updated_at DESC, d.id DESC",
+        "longest": f"{LENGTH_MINUTES} DESC, d.id DESC",
+        "shortest": f"{LENGTH_MINUTES} ASC, d.id DESC",
     }[sort]
     where_sql = " AND ".join(where)
     with db.tx() as conn:
@@ -371,7 +422,7 @@ async def bookmarklet_save(request: Request):
 
 
 @app.post("/api/documents/pdf", status_code=201)
-async def upload_pdf(file: UploadFile = File(...), tags: str = Form("")):
+async def upload_pdf(file: UploadFile = File(...), tags: str = Form(""), book: bool = Form(False)):
     data = await file.read()
     if len(data) > MAX_PDF_BYTES:
         raise HTTPException(413, "PDF is too large (200 MB max).")
@@ -382,7 +433,7 @@ async def upload_pdf(file: UploadFile = File(...), tags: str = Form("")):
     except extract.ExtractError as exc:
         raise HTTPException(422, str(exc)) from exc
     with db.tx() as conn:
-        doc_id = _insert(conn, ex, [t for t in tags.split(",") if t.strip()], _save_pdf(data))
+        doc_id = db.insert_document(conn, ex, [t for t in tags.split(",") if t.strip()], _save_pdf(data), is_book=book)
     return {"id": doc_id, "existing": False}
 
 
@@ -408,6 +459,11 @@ def update_document(doc_id: int, body: DocumentPatch):
         if body.favorite is not None:
             sets.append("favorite = ?")
             params.append(int(body.favorite))
+        if body.is_book is not None:
+            if doc["kind"] != "pdf":
+                raise HTTPException(400, "Only PDFs can be moved to Books.")
+            sets.append("is_book = ?")
+            params.append(int(body.is_book))
         if body.content is not None:
             if doc["kind"] != "note":
                 raise HTTPException(400, "Only notes can have their content edited.")
@@ -421,7 +477,8 @@ def update_document(doc_id: int, body: DocumentPatch):
         if body.tags is not None:
             db.set_document_tags(conn, doc_id, body.tags)
             db.prune_tags(conn)
-        if body.title is not None or body.author is not None or body.tags is not None:
+        # Moving between PDFs and Books moves the vault file between their folders.
+        if body.title is not None or body.author is not None or body.tags is not None or body.is_book is not None:
             _sync(conn, doc_id)
         return _full_doc(conn, doc_id)
 
@@ -463,9 +520,10 @@ def refetch_transcript(doc_id: int):
     with db.tx() as conn:
         if transcript:
             conn.execute(
-                "UPDATE documents SET transcript = ?, transcript_error = NULL, content_text = ?, word_count = ? "
-                "WHERE id = ?",
-                (json.dumps(transcript, ensure_ascii=False), text, extract.word_count(text), doc_id),
+                "UPDATE documents SET transcript = ?, transcript_error = NULL, content_text = ?, word_count = ?, "
+                "duration = coalesce(duration, ?) WHERE id = ?",
+                (json.dumps(transcript, ensure_ascii=False), text, extract.word_count(text),
+                 extract.transcript_duration(transcript), doc_id),
             )
         else:
             conn.execute("UPDATE documents SET transcript_error = ? WHERE id = ?", (error, doc_id))
@@ -478,7 +536,7 @@ def refetch_transcript(doc_id: int):
 def list_highlights(
     q: str = "",
     tag: str | None = None,
-    kind: Kind | None = None,
+    kind: KindFilter | None = None,
     color: Color | None = None,
     document_id: int | None = None,
     limit: int = 300,
@@ -499,8 +557,9 @@ def list_highlights(
         )
         params += [tag, tag]
     if kind:
-        where.append("d.kind = ?")
-        params.append(kind)
+        clause, args = _kind_clause(kind)
+        where.append(clause)
+        params += args
     if color:
         where.append("h.color = ?")
         params.append(color)

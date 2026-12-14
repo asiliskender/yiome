@@ -52,6 +52,7 @@ class Extracted:
     video_id: str | None = None
     transcript: list[dict] | None = None
     transcript_error: str | None = None
+    duration: int | None = None  # seconds, videos only
     pdf_bytes: bytes | None = field(default=None, repr=False)
 
 
@@ -338,6 +339,46 @@ def fetch_transcript(video_id: str) -> list[dict]:
     ]
 
 
+ISO_DURATION_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+
+
+def parse_iso_duration(value: str) -> int | None:
+    """Seconds in an ISO 8601 duration such as PT1H2M3S."""
+    m = ISO_DURATION_RE.match(value.strip())
+    if not m or not any(m.groups()):
+        return None
+    h, mi, s = (int(g or 0) for g in m.groups())
+    return h * 3600 + mi * 60 + s
+
+
+def youtube_duration_from_html(html: str) -> int | None:
+    m = re.search(r'itemprop="duration"\s+content="([^"]+)"', html)
+    if m and (seconds := parse_iso_duration(m.group(1))):
+        return seconds
+    m = re.search(r'"lengthSeconds":"(\d+)"', html)
+    return (int(m.group(1)) or None) if m else None
+
+
+def fetch_youtube_duration(video_id: str) -> int | None:
+    """Length of a YouTube video in seconds, read from its watch page."""
+    try:
+        with _client() as client:
+            # SOCS skips the cookie consent page that EU visitors get instead of the video.
+            resp = client.get("https://www.youtube.com/watch", params={"v": video_id}, cookies={"SOCS": "CAI"})
+            resp.raise_for_status()
+    except httpx.HTTPError:
+        return None
+    return youtube_duration_from_html(resp.text)
+
+
+def transcript_duration(transcript: list[dict] | None) -> int | None:
+    """Rough video length from where the transcript ends: a fallback when YouTube can't be asked."""
+    if not transcript:
+        return None
+    last = transcript[-1]
+    return round(last.get("start", 0) + last.get("dur", 0)) or None
+
+
 def fetch_youtube(video_id: str) -> Extracted:
     watch_url = f"https://www.youtube.com/watch?v={video_id}"
     title, author, thumb = watch_url, None, f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
@@ -367,4 +408,5 @@ def fetch_youtube(video_id: str) -> Extracted:
     except Exception as exc:
         out.transcript = []
         out.transcript_error = f"{type(exc).__name__}: {str(exc).strip().splitlines()[0] if str(exc).strip() else ''}"
+    out.duration = fetch_youtube_duration(video_id) or transcript_duration(out.transcript)
     return out

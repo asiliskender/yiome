@@ -1,7 +1,7 @@
-import { Archive, BookmarkPlus, Check, Highlighter, Inbox, LayoutGrid, LayoutList, Library as LibraryIcon, Plus, RotateCcw, Rss, Star, Trash2 } from "lucide-react";
+import { Archive, BookmarkPlus, BookOpen, Check, FileText, Highlighter, Inbox, LayoutGrid, LayoutList, Library as LibraryIcon, Plus, RotateCcw, Rss, Star, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api, hostOf, KIND_LABEL, notifyChanged, readingMinutes, relativeDate, STATUS_LABEL, type DocSummary, type Feed, type Kind, type Status } from "../api";
+import { api, formatTime, hostOf, KIND_LABEL, notifyChanged, readingMinutes, relativeDate, STATUS_LABEL, type DocSummary, type Feed, type KindFilter, type Status } from "../api";
 import type { AddTab } from "../components/AddDialog";
 import Cover from "../components/Cover";
 import { useDebounced, useHotkeys } from "../hooks";
@@ -17,16 +17,16 @@ function Snippet({ text }: { text: string }) {
 }
 
 function pageTitle(params: URLSearchParams): string {
-  const kind = params.get("kind") as Kind | null;
+  const kind = params.get("kind") as KindFilter | null;
   const tag = params.get("tag");
   if (tag) return `#${tag}`;
   if (params.get("favorite")) return "Favorites";
-  if (kind) return { article: "Articles", pdf: "PDFs", video: "Videos", note: "Notes" }[kind];
+  if (kind) return { article: "Articles", pdf: "PDFs", book: "Books", video: "Videos", note: "Notes" }[kind];
   return "Library";
 }
 
 function Meta({ d }: { d: DocSummary }) {
-  const source = d.kind === "note" ? "Note" : d.kind === "pdf" ? (d.author ?? "PDF") : (d.site_name ?? hostOf(d.url));
+  const source = d.kind === "note" ? "Note" : d.kind === "pdf" ? (d.author ?? (d.is_book ? "Book" : "PDF")) : (d.site_name ?? hostOf(d.url));
   const parts: React.ReactNode[] = [];
   const fromFeed = !d.in_library && !!d.feed_title;
   // Feed items: the feed's name replaces the site name, which usually repeats it.
@@ -34,6 +34,7 @@ function Meta({ d }: { d: DocSummary }) {
   if (lead) parts.push(<span key="src" className="meta-source">{lead}</span>);
   if (d.kind === "article" && d.author && d.author !== lead && !(lead ?? "").includes(d.author)) parts.push(<span key="author">{d.author}</span>);
   if (d.kind === "pdf" && d.page_count) parts.push(<span key="pages">{d.page_count} pages</span>);
+  if (d.kind === "video" && d.duration) parts.push(<span key="time">{formatTime(d.duration)}</span>);
   if (d.kind !== "video" && d.word_count > 0) parts.push(<span key="time">{readingMinutes(d.word_count)} min</span>);
   parts.push(<span key="date">{relativeDate(d.in_library ? d.created_at : (d.published_at ?? d.created_at))}</span>);
   if (d.highlight_count > 0)
@@ -90,7 +91,7 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
   const feedId = feedMode && params.get("feed") ? Number(params.get("feed")) : undefined;
   const status = feedMode ? FEED_STATUS[feedTab] : ((params.get("status") as Status | null) ?? undefined);
   const [feeds, setFeeds] = useState<Feed[] | null>(null);
-  const kind = (params.get("kind") as Kind | null) ?? undefined;
+  const kind = (params.get("kind") as KindFilter | null) ?? undefined;
   const tag = params.get("tag") ?? undefined;
   const favorite = params.get("favorite") === "1";
   const sort = params.get("sort") ?? "newest";
@@ -138,12 +139,17 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
     setParams(next, { replace: true });
   };
 
-  const update = async (doc: DocSummary, patch: { status?: Status; favorite?: boolean }) => {
+  const update = async (doc: DocSummary, patch: { status?: Status; favorite?: boolean; is_book?: boolean }) => {
     setItems((list) => list && list.map((d) => (d.id === doc.id ? { ...d, ...patch } : d)));
     try {
       await api.updateDocument(doc.id, patch);
       if (feedMode) notifyChanged(); // new-item counts in the sidebar
       if (patch.status && status && patch.status !== status) setItems((list) => list && list.filter((d) => d.id !== doc.id));
+      // On the PDFs or Books page, a document moved to the other shelf leaves the list.
+      if (patch.is_book !== undefined && (kind === "pdf" || kind === "book")) {
+        setItems((list) => list && list.filter((d) => d.id !== doc.id));
+        setTotal((n) => n - 1);
+      }
     } catch (e) {
       setError((e as Error).message);
       setReload((n) => n + 1);
@@ -254,9 +260,9 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
           {!params.get("kind") && (
             <select aria-label="Type" value={kind ?? ""} onChange={(e) => setParam("kind", e.target.value || null)}>
               <option value="">All types</option>
-              {(["article", "pdf", "video"] as Kind[]).map((k) => (
+              {(["article", "pdf", "book", "video"] as KindFilter[]).map((k) => (
                 <option key={k} value={k}>
-                  {KIND_LABEL[k]}
+                  {k === "book" ? "Book" : KIND_LABEL[k]}
                 </option>
               ))}
             </select>
@@ -266,6 +272,8 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
             <option value="oldest">Oldest</option>
             {!feedMode && <option value="updated">Recently updated</option>}
             <option value="title">Title (A–Z)</option>
+            <option value="longest">Longest</option>
+            <option value="shortest">Shortest</option>
           </select>
         </div>
       </header>
@@ -302,6 +310,14 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
             <>
               <h2>No results</h2>
               <p>Nothing matches “{debouncedQ}”. Try fewer or different words.</p>
+            </>
+          ) : kind === "book" && !status ? (
+            <>
+              <h2>No books yet</h2>
+              <p>Upload a PDF as a book, or move one here from PDFs with the book button on it.</p>
+              <button className="btn primary" onClick={() => onAdd("pdf")}>
+                <Plus size={15} /> Upload a book
+              </button>
             </>
           ) : (
             <>
@@ -368,6 +384,15 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
                   <button className={`icon-btn${d.favorite ? " on" : ""}`} title="Favorite (S)" onClick={() => update(d, { favorite: !d.favorite })}>
                     <Star size={15} fill={d.favorite ? "currentColor" : "none"} />
                   </button>
+                  {d.kind === "pdf" && (
+                    <button
+                      className="icon-btn"
+                      title={d.is_book ? "Move to PDFs" : "Move to Books"}
+                      onClick={() => update(d, { is_book: !d.is_book })}
+                    >
+                      {d.is_book ? <FileText size={15} /> : <BookOpen size={15} />}
+                    </button>
+                  )}
                   {d.status !== "archive" ? (
                     <button className="icon-btn" title="Archive (E)" onClick={() => update(d, { status: "archive" })}>
                       <Archive size={15} />

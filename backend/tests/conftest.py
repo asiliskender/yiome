@@ -34,6 +34,7 @@ def no_network(monkeypatch):
         raise extract.ExtractError(f"Network is off in tests ({url}).")
 
     monkeypatch.setattr(extract, "fetch_url", refuse)
+    monkeypatch.setattr(extract, "fetch_youtube_duration", lambda video_id: None)
     return monkeypatch
 
 

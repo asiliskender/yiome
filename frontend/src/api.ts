@@ -1,4 +1,6 @@
 export type Kind = "article" | "note" | "pdf" | "video";
+/** What lists filter on: the kinds, plus Books, which are PDFs on their own shelf. */
+export type KindFilter = Kind | "book";
 export type Status = "inbox" | "archive";
 export type Color = "yellow" | "green" | "blue" | "pink" | "purple";
 
@@ -54,6 +56,10 @@ export interface DocSummary {
   progress: number;
   word_count: number;
   page_count: number | null;
+  /** Video length in seconds; null when unknown. */
+  duration: number | null;
+  /** A PDF filed under Books instead of PDFs. */
+  is_book: boolean;
   created_at: string;
   updated_at: string;
   excerpt: string;
@@ -145,7 +151,7 @@ const json = (body: unknown) => JSON.stringify(body);
 export const api = {
   listDocuments: (p: {
     q?: string;
-    kind?: Kind;
+    kind?: KindFilter;
     status?: Status;
     tag?: string;
     favorite?: boolean;
@@ -157,10 +163,11 @@ export const api = {
   getDocument: (id: number) => req<Doc>(`/api/documents/${id}`),
   saveUrl: (url: string, tags: string[]) =>
     req<{ id: number; existing: boolean }>("/api/documents/url", { method: "POST", body: json({ url, tags }) }),
-  uploadPdf: (file: File, tags: string[]) => {
+  uploadPdf: (file: File, tags: string[], book = false) => {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("tags", tags.join(","));
+    if (book) fd.append("book", "true");
     return req<{ id: number; existing: boolean }>("/api/documents/pdf", { method: "POST", body: fd });
   },
   updateDocument: (
@@ -174,12 +181,13 @@ export const api = {
       content: string;
       tags: string[];
       in_library: true;
+      is_book: boolean;
     }>,
   ) => req<Doc>(`/api/documents/${id}`, { method: "PATCH", body: json(patch) }),
   deleteDocument: (id: number) => req<void>(`/api/documents/${id}`, { method: "DELETE" }),
   refetchTranscript: (id: number) => req<Doc>(`/api/documents/${id}/transcript`, { method: "POST" }),
 
-  listHighlights: (p: { q?: string; tag?: string; kind?: Kind; color?: Color; document_id?: number }) =>
+  listHighlights: (p: { q?: string; tag?: string; kind?: KindFilter; color?: Color; document_id?: number }) =>
     req<{ items: Highlight[]; total: number }>(`/api/highlights${qs(p)}`),
   createHighlight: (docId: number, h: { text: string; note?: string; color: Color; position: Position; tags?: string[] }) =>
     req<Highlight>(`/api/documents/${docId}/highlights`, { method: "POST", body: json(h) }),
