@@ -50,7 +50,7 @@ Subscribe to blogs and newsletters; a site address is enough, yiome finds the fe
 
 Full-text search over titles, content, authors, highlights and notes. Filter by type, tag, status and highlight color. Keep documents in **Inbox** or **Archive**, star favorites, tag documents and highlights, and pick up where you stopped reading. All your highlights from every source are on one page.
 
-<img src="docs/screenshot-highlights.png" alt="The Highlights page: highlights from articles, a video and a PDF with their notes, filters for tags, sources and colors, and a Copy button on each">
+<img src="docs/screenshot-highlights.png" alt="The Highlights page: highlights as quote cards in columns, each with its color, note, tags and source, with filters for source type, tag and color">
 
 ### Obsidian (optional)
 
