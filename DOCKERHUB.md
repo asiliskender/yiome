@@ -49,7 +49,6 @@ Add `-v "/path/to/your/vault:/vault"` to connect a vault.
 | --- | --- |
 | `latest` | The newest release. |
 | `0.1.2` | One exact release; stays the same forever. |
-| `0.1` | The newest `0.1.x` release: fixes only. |
 
 Images are built for `linux/amd64` (Intel) and `linux/arm64` (Apple Silicon, ARM servers).
 
