@@ -223,9 +223,28 @@ def insert_document(conn: sqlite3.Connection, ex, tags: list[str], file_name: st
     return doc_id
 
 
+def thumb_path(file_name: str) -> Path:
+    """Where the first-page picture of a stored PDF lives."""
+    return FILES_DIR / "thumbs" / f"{Path(file_name).stem}.jpg"
+
+
+def save_thumb(file_name: str, data: bytes) -> bool:
+    """Render and store the first page of a PDF. Returns False when it can't be rendered."""
+    from . import extract
+
+    image = extract.pdf_thumbnail(data)
+    if image is None:
+        return False
+    path = thumb_path(file_name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(image)
+    return True
+
+
 def save_file(data: bytes) -> str:
     name = f"{uuid.uuid4().hex}.pdf"
     (FILES_DIR / name).write_bytes(data)
+    save_thumb(name, data)
     return name
 
 
@@ -233,6 +252,7 @@ def remove_files(names: list[str | None]) -> None:
     for name in names:
         if name:
             (FILES_DIR / name).unlink(missing_ok=True)
+            thumb_path(name).unlink(missing_ok=True)
 
 
 # ---------- settings ----------

@@ -17,11 +17,19 @@ function hue(seed: string): number {
 
 type CoverDoc = Pick<DocSummary, "kind" | "title" | "url" | "image_url" | "site_name" | "page_count">;
 
-/** The document's image, or a generated cover: a soft color from the site name with its favicon. */
+/** The document's image (a PDF's first page), or a generated cover: a soft color from the site name with its favicon. */
 export default function Cover({ doc }: { doc: CoverDoc }) {
   const [imageOk, setImageOk] = useState(true);
   const [faviconOk, setFaviconOk] = useState(true);
 
+  if (doc.image_url && imageOk && doc.kind === "pdf") {
+    // The first page, shown whole like a small sheet of paper on a soft backdrop.
+    return (
+      <div className="cover-page" style={{ "--h": hue(doc.title || "pdf") } as React.CSSProperties}>
+        <img src={doc.image_url} alt="" loading="lazy" onError={() => setImageOk(false)} />
+      </div>
+    );
+  }
   if (doc.image_url && imageOk) {
     return <img className="cover-img" src={doc.image_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImageOk(false)} />;
   }

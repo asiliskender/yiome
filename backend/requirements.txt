@@ -7,5 +7,7 @@ lxml_html_clean==0.4.1
 readability-lxml==0.8.1
 nh3==0.2.20
 pypdf==5.1.0
+pypdfium2==4.30.0
+Pillow==11.0.0
 youtube-transcript-api==1.2.6
 feedparser==6.0.11

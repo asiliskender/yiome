@@ -220,3 +220,54 @@ def test_a_pdf_can_be_uploaded_straight_to_books(client):
     r = client.post("/api/documents/pdf", files={"file": ("book.pdf", buf.getvalue(), "application/pdf")}, data={"book": "true"})
     assert r.status_code == 201, r.text
     assert [d["id"] for d in client.get("/api/documents", params={"kind": "book"}).json()["items"]] == [r.json()["id"]]
+
+
+def test_uploaded_pdfs_get_a_first_page_thumbnail(client, data_dir):
+    from io import BytesIO
+
+    from pypdf import PdfWriter
+
+    w = PdfWriter()
+    w.add_blank_page(width=300, height=400)
+    buf = BytesIO()
+    w.write(buf)
+    doc_id = client.post("/api/documents/pdf", files={"file": ("p.pdf", buf.getvalue(), "application/pdf")}).json()["id"]
+    item = client.get("/api/documents").json()["items"][0]
+    assert item["image_url"] == f"/api/documents/{doc_id}/thumb"
+    assert "file_name" not in item
+    r = client.get(item["image_url"])
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+
+    thumbs = list((db.FILES_DIR / "thumbs").iterdir())
+    assert len(thumbs) == 1
+    client.delete(f"/api/documents/{doc_id}")
+    assert not thumbs[0].exists()
+
+
+def test_backfill_gives_old_documents_a_cover(client):
+    from io import BytesIO
+
+    from pypdf import PdfWriter
+
+    from app import main
+
+    w = PdfWriter()
+    w.add_blank_page(width=300, height=400)
+    buf = BytesIO()
+    w.write(buf)
+    name = "old.pdf"
+    (db.FILES_DIR / name).write_bytes(buf.getvalue())
+    html = '<p>Text</p><img src="https://example.com/photo.jpg"><p>More</p>'
+    with db.tx() as conn:
+        pdf = db.insert_document(conn, fake_pdf("Old paper"), [], file_name=name)
+        article = db.insert_document(
+            conn, extract.Extracted(kind="article", title="Old post", content_html=html, content_text="Text More"), []
+        )
+
+    assert main.backfill_covers() == 2
+    with db.tx() as conn:
+        row = conn.execute("SELECT image_url, content_html FROM documents WHERE id = ?", (article,)).fetchone()
+    assert row["image_url"] == "https://example.com/photo.jpg"
+    assert row["content_html"] == html  # highlight positions depend on it
+    assert client.get(f"/api/documents/{pdf}/thumb").status_code == 200
+    assert main.backfill_covers() == 0

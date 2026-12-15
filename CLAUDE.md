@@ -69,6 +69,7 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
   - The vault path can't be picked from the UI: a container can't reach unmounted folders. The owner accepted mounting at `/vault`.
 - **Books are PDFs with `is_book = 1`**, not a separate kind: the `kind` CHECK constraint can't change without rebuilding the table. List filters treat `kind=book` and `kind=pdf` as two shelves (`_kind_clause` in `main.py`).
 - **Video length is `duration` in seconds.** It comes from the YouTube watch page, with the end of the transcript as a fallback. Videos saved before 0.2.0 get it at startup (`backfill_durations`).
+- **Covers:** a PDF's cover is its first page, rendered with pypdfium2 to `files/thumbs/<file>.jpg` when the file is saved and served at `/api/documents/{id}/thumb`; the list API puts that URL in `image_url`. Articles without `og:image` use the first real picture in the body (`first_content_image` skips icons, logos and spacers). Older documents get both at startup (`backfill_covers`), which only sets `image_url`, never `content_html`.
 - **Feed items are documents with `in_library = 0`.** Saving, tagging or highlighting one sets `in_library = 1`.
 - **YouTube channel feeds return 503 for every client.** This is outside our control, so the README doesn't advertise them.
 - **The bookmarklet posts in the background.** It uses `fetch` with a `text/plain` body to `/api/bookmarklet`. That endpoint allows any origin but requires the secret `bookmarklet_token`, and deliberately returns no page content. Chrome asks once per site for Local Network Access. The fallback is a self-closing popup at `/save?close=1`.
@@ -105,3 +106,4 @@ All of this happened on 2026-12-12 unless noted.
    - Running with `--user` / `YIOME_USER` works.
 8. Detailed screenshots under each README feature, `DOCKERHUB.md` for the Docker Hub overview, this file. Releases now happen only for `fix:` and `feat:` commits.
 9. On 2026-12-14, for 0.2.0: sort by length (Longest / Shortest, in minutes to read or watch), video lengths in the library, and Books as a shelf for PDFs.
+10. On 2026-12-15, for 0.3.0: real covers. PDFs and books show their first page; articles without an og:image use a picture from the article.
