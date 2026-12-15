@@ -1586,6 +1586,27 @@ mark.hl.flash {
   object-fit: cover;
   display: block;
 }
+.cover-page {
+  --h: 220;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px;
+  background: hsl(var(--h) 25% 95%);
+}
+.cover-page img {
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+.doc-grid .cover-page {
+  padding: 14px;
+}
 .cover-gen {
   --h: 220;
   width: 100%;
@@ -1640,6 +1661,9 @@ mark.hl.flash {
   }
   .cover-badge {
     background: rgba(255, 255, 255, 0.1);
+  }
+  .cover-page {
+    background: hsl(var(--h) 15% 18%);
   }
 }
 

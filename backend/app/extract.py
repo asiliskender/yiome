@@ -100,6 +100,43 @@ def fetch_url(url: str) -> Extracted:
     return extract_html(resp.text, final_url)
 
 
+# Images in an article that are never a good cover: icons, avatars, badges, tracking pixels.
+SKIP_IMAGE_RE = re.compile(
+    r"(?:^data:|\.(?:svg|ico)(?:$|\?)|blank\.gif|1x1|gravatar|feeds\.feedburner|doubleclick|/ads?/|"
+    r"(?<![a-z])(?:pixel|tracking|spacer|avatar|emoji|icon|logo|badge|spinner|loading|share[-_]?button)s?(?![a-z]))",
+    re.I,
+)
+MIN_COVER_SIDE = 120  # px; smaller declared sizes are icons or decorations
+
+
+def _is_small(img) -> bool:
+    sizes = [img.get("width"), img.get("height")]
+    return any(v and v.strip().isdigit() and int(v) < MIN_COVER_SIDE for v in sizes)
+
+
+def small_images(doc: lxml.html.HtmlElement) -> set[str]:
+    """Sources of images whose declared size marks them as icons, spacers or decorations."""
+    return {img.get("src") for img in doc.iter("img") if img.get("src") and _is_small(img)}
+
+
+def first_content_image(html: str | None, skip: set[str] | None = None) -> str | None:
+    """The first image in an article body that looks like a real picture, to use as its cover."""
+    if not html or "<img" not in html:
+        return None
+    try:
+        root = lxml.html.fromstring(f"<div>{html}</div>")
+    except Exception:
+        return None
+    for img in root.iter("img"):
+        src = (img.get("src") or "").strip()
+        if not src.startswith(("http://", "https://")) or SKIP_IMAGE_RE.search(src):
+            continue
+        if _is_small(img) or (skip and src in skip):
+            continue
+        return src
+    return None
+
+
 def _meta(doc: lxml.html.HtmlElement, *names: str) -> str | None:
     for name in names:
         for attr in ("property", "name"):
@@ -198,6 +235,7 @@ def extract_html(html: str, url: str) -> Extracted:
     doc.make_links_absolute(url, resolve_base_href=True)
 
     title = _meta(doc, "og:title", "twitter:title")
+    small = small_images(doc)  # readability drops width/height, so note the small ones now
     _drop_site_chrome(doc, url, title or doc.findtext(".//title") or "")
     author = _meta(doc, "author", "article:author", "parsely-author", "twitter:creator")
     site_name = _meta(doc, "og:site_name", "application-name")
@@ -222,6 +260,8 @@ def extract_html(html: str, url: str) -> Extracted:
     text = html_to_text(content_html)
     if not text:
         raise ExtractError("No readable content found on the page.")
+    # Many pages have no og:image; use a picture from the article itself instead.
+    image_url = image_url or first_content_image(content_html, small)
 
     return Extracted(
         kind="article",
@@ -315,6 +355,31 @@ def extract_pdf(data: bytes, file_name: str) -> Extracted:
         page_count=len(pages),
         pdf_bytes=data,
     )
+
+
+THUMB_WIDTH = 320  # px; enough for the grid view on a high-density screen
+
+
+def pdf_thumbnail(data: bytes) -> bytes | None:
+    """A small JPEG of the first page, or None when the PDF can't be rendered."""
+    try:
+        import pypdfium2 as pdfium
+
+        pdf = pdfium.PdfDocument(data)
+        try:
+            if len(pdf) == 0:
+                return None
+            page = pdf[0]
+            width = page.get_width() or THUMB_WIDTH
+            image = page.render(scale=THUMB_WIDTH / width).to_pil().convert("RGB")
+            page.close()
+        finally:
+            pdf.close()
+        out = io.BytesIO()
+        image.save(out, format="JPEG", quality=82, optimize=True)
+        return out.getvalue()
+    except Exception:
+        return None
 
 
 # ---------- YouTube ----------

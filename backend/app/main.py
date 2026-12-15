@@ -75,11 +75,40 @@ def backfill_durations() -> int:
     return filled
 
 
+def backfill_covers() -> int:
+    """Give documents saved before 0.3.0 a picture. Returns how many got one.
+
+    Articles without an og:image get the first real picture in their body, and PDFs
+    get a thumbnail of their first page. content_html is only read, never changed.
+    """
+    filled = 0
+    with db.tx() as conn:
+        rows = conn.execute(
+            "SELECT id, content_html FROM documents WHERE kind = 'article' "
+            "AND (image_url IS NULL OR image_url = '') AND content_html LIKE '%<img%'"
+        ).fetchall()
+        for row in rows:
+            image = extract.first_content_image(row["content_html"])
+            if image:
+                conn.execute("UPDATE documents SET image_url = ? WHERE id = ?", (image, row["id"]))
+                filled += 1
+        pdfs = conn.execute("SELECT file_name FROM documents WHERE kind = 'pdf' AND file_name IS NOT NULL").fetchall()
+    for row in pdfs:
+        path = db.FILES_DIR / row["file_name"]
+        if path.is_file() and not db.thumb_path(row["file_name"]).is_file():
+            filled += db.save_thumb(row["file_name"], path.read_bytes())
+    return filled
+
+
 async def _backfill_durations() -> None:
     try:
         await asyncio.to_thread(backfill_durations)
     except Exception as exc:
         print(f"[yiome] Could not look up video lengths: {exc}")
+    try:
+        await asyncio.to_thread(backfill_covers)
+    except Exception as exc:
+        print(f"[yiome] Could not make document covers: {exc}")
 
 
 async def _feed_loop() -> None:
@@ -179,7 +208,7 @@ class FeedPatch(BaseModel):
 
 LIST_COLUMNS = (
     "d.id, d.kind, d.title, d.url, d.author, d.site_name, d.description, d.image_url, d.status, "
-    "d.favorite, d.progress, d.word_count, d.page_count, d.duration, d.is_book, d.created_at, d.updated_at, "
+    "d.favorite, d.progress, d.word_count, d.page_count, d.duration, d.is_book, d.file_name, d.created_at, d.updated_at, "
     "substr(d.content_text, 1, 280) AS excerpt, d.in_library, d.feed_id, d.published_at, "
     "(SELECT f.title FROM feeds f WHERE f.id = d.feed_id) AS feed_title, "
     "(SELECT COUNT(*) FROM highlights h WHERE h.document_id = d.id) AS highlight_count"
@@ -217,6 +246,10 @@ def _doc_summary(row: sqlite3.Row, tags: list[str]) -> dict:
     out["favorite"] = bool(out["favorite"])
     out["in_library"] = bool(out["in_library"])
     out["is_book"] = bool(out["is_book"])
+    # A PDF's cover is its first page, rendered when it was saved.
+    if out["kind"] == "pdf" and out.get("file_name") and db.thumb_path(out["file_name"]).is_file():
+        out["image_url"] = f"/api/documents/{out['id']}/thumb"
+    out.pop("file_name", None)
     if out["kind"] == "note":
         out["excerpt"] = _plain_markdown(out["excerpt"] or "")
     out["tags"] = tags
@@ -489,8 +522,7 @@ def delete_document(doc_id: int):
         doc = _get_doc(conn, doc_id)
         conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
         db.prune_tags(conn)
-    if doc["file_name"]:
-        (db.FILES_DIR / doc["file_name"]).unlink(missing_ok=True)
+    db.remove_files([doc["file_name"]])
     # The Obsidian file is intentionally kept: it lives in the user's vault.
 
 
@@ -504,6 +536,17 @@ def document_file(doc_id: int):
     if not path.is_file():
         raise HTTPException(404, "File not found on disk.")
     return FileResponse(path, media_type="application/pdf")
+
+
+@app.get("/api/documents/{doc_id}/thumb")
+def document_thumb(doc_id: int):
+    with db.tx() as conn:
+        doc = _get_doc(conn, doc_id)
+    path = db.thumb_path(doc["file_name"]) if doc["file_name"] else None
+    if path is None or not path.is_file():
+        raise HTTPException(404, "This document has no thumbnail.")
+    # The name follows the stored file, which never changes, so browsers can keep it.
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"})
 
 
 @app.post("/api/documents/{doc_id}/transcript")

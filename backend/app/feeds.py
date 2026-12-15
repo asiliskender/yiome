@@ -167,7 +167,7 @@ def build_document(entry, site_url: str | None) -> extract.Extracted | None:
     elif not ex.title:
         ex.title = link or "Untitled"
     ex.author = entry.get("author") or ex.author
-    ex.image_url = ex.image_url or _entry_image(entry)
+    ex.image_url = ex.image_url or _entry_image(entry) or extract.first_content_image(ex.content_html)
     if not ex.description and text:
         ex.description = text[:300]
     return ex
