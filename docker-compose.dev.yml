@@ -4,3 +4,4 @@ services:
   yiome:
     image: yiome:dev
     build: .
+    pull_policy: build

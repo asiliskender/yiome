@@ -158,7 +158,7 @@ Run these in the terminal, inside the `yiome` folder (`cd ~/yiome`, or `cd $HOME
 
 | What you want | Command |
 | --- | --- |
-| Update to the newest version | `docker compose pull`, then `docker compose up -d` |
+| Update to the newest version | `docker compose up -d` (it downloads the newest version first) |
 | Stop yiome | `docker compose stop` |
 | Start yiome again | `docker compose start` |
 | See what yiome is doing (for troubleshooting) | `docker compose logs` |

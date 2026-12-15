@@ -11,6 +11,8 @@
 services:
   yiome:
     image: onurasiliskender/yiome:${YIOME_VERSION:-latest}
+    # Check Docker Hub for a newer image on every `docker compose up`, so updating needs no extra step.
+    pull_policy: always
     container_name: yiome
     restart: unless-stopped
     # Linux: set YIOME_USER=1000:1000 (your `id -u`:`id -g`) in .env so vault files belong to you.

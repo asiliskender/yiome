@@ -33,7 +33,7 @@ echo 'OBSIDIAN_VAULT_PATH=/Users/jane/Documents/My Vault' >> .env
 docker compose up -d
 ```
 
-Update with `docker compose pull && docker compose up -d`.
+Update with `docker compose up -d`: it downloads the newest version first.
 
 Without Compose:
 
