@@ -2,6 +2,10 @@
 
 What changed in each version of yiome, newest first. The section for a version is also the text of its [GitHub release](https://github.com/asiliskender/yiome/releases).
 
+## 0.3.6
+
+- **Shorter names for the widths** in the text settings: S, M, L, XL and XXL instead of Narrow to XX wide. The widths are the same, and your choice is kept.
+
 ## 0.3.5
 
 - **Larger videos and wider text.** The text settings (the **T** button in the reader) have two new widths, **Extra wide** and **XX wide**, for articles and videos.
