@@ -15,11 +15,11 @@ export function isTyping(e: KeyboardEvent): boolean {
   return !!t?.closest?.("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey;
 }
 
-/** Window keydown handler that skips presses made while typing. Re-binds every render, so it sees fresh state. */
+/** Window keydown handler that skips presses made while typing or while a dialog covers the page. Re-binds every render, so it sees fresh state. */
 export function useHotkeys(handler: (e: KeyboardEvent) => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isTyping(e)) handler(e);
+      if (!isTyping(e) && !document.querySelector('[aria-modal="true"]')) handler(e);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

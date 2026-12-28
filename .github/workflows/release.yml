@@ -2,7 +2,7 @@
 # "fix:" (patch), "feat:" (minor) or breaking change (major):
 #   1. run the full CI again on the merged commit,
 #   2. work out the next version and tag it (vX.Y.Z),
-#   3. publish a GitHub release with notes,
+#   3. publish a GitHub release with the notes for that version from CHANGELOG.md,
 #   4. push the Docker image to Docker Hub as X.Y.Z and latest.
 # Anything else ("docs:", "chore:", "ci:", "test:", "refactor:" ...) runs the checks and stops.
 name: Release
@@ -48,7 +48,16 @@ jobs:
         if: steps.version.outputs.new_tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${{ steps.version.outputs.new_tag }}" -R "${{ github.repository }}" --title "${{ steps.version.outputs.new_tag }}" --generate-notes --verify-tag
+          TAG: ${{ steps.version.outputs.new_tag }}
+          VERSION: ${{ steps.version.outputs.new_version }}
+        # The notes come first, then GitHub's own list of pull requests.
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw" > changelog.md
+          awk -v heading="## $VERSION" '/^## /{found = ($0 == heading); next} found' changelog.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::warning::CHANGELOG.md has no section \"## $VERSION\"; the release only lists its pull requests."
+          fi
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md --generate-notes --verify-tag
 
   docker:
     name: Push to Docker Hub

@@ -197,7 +197,12 @@ export default function Reader() {
 
   const deleteDoc = async () => {
     if (!doc || !confirm(`Delete "${doc.title}"? Its highlights will be deleted too.`)) return;
-    await api.deleteDocument(doc.id);
+    try {
+      await api.deleteDocument(doc.id);
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
     notifyChanged();
     navigate("/");
   };
@@ -234,6 +239,8 @@ export default function Reader() {
       patchDoc({ status: "inbox" });
     } else if (key === "s") {
       patchDoc({ favorite: !doc.favorite });
+    } else if (key === "d") {
+      if (!e.repeat) deleteDoc();
     } else if (key === "f") {
       setFocus((f) => !f);
     } else if (key === "t" && doc.kind !== "pdf" && doc.kind !== "note") {
@@ -359,7 +366,7 @@ export default function Reader() {
                   )}
                   <hr />
                   <button className="danger" onClick={deleteDoc}>
-                    <Trash2 size={15} /> Delete document
+                    <Trash2 size={15} /> Delete document <kbd>D</kbd>
                   </button>
                 </div>
               )}

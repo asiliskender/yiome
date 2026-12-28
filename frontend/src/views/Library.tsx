@@ -169,8 +169,16 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
 
   const remove = async (doc: DocSummary) => {
     if (doc.in_library && !confirm(`Delete "${doc.title}"? Its highlights will be deleted too.`)) return;
-    await api.deleteDocument(doc.id);
+    try {
+      await api.deleteDocument(doc.id);
+    } catch (e) {
+      setError((e as Error).message);
+      setReload((n) => n + 1);
+      return;
+    }
     setItems((list) => list && list.filter((d) => d.id !== doc.id));
+    // Deleting the last row selects the one above it.
+    setSelected((i) => Math.max(0, Math.min(i, (items?.length ?? 0) - 2)));
     notifyChanged();
   };
 
@@ -198,6 +206,9 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
       navigate(`/doc/${doc.id}`);
     } else if (key === "e") {
       update(doc, { status: doc.status === "archive" ? "inbox" : "archive" });
+    } else if (key === "d") {
+      // Holding the key must not delete one item after another.
+      if (!e.repeat) remove(doc);
     } else if (feedMode) {
       if (key === "b") saveToLibrary(doc);
     } else if (key === "i") {
@@ -375,7 +386,7 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
                         <Check size={15} />
                       </button>
                     )}
-                    <button className="icon-btn danger" title="Remove from feed" onClick={() => remove(d)}>
+                    <button className="icon-btn danger" title="Remove from feed (D)" onClick={() => remove(d)}>
                       <Trash2 size={15} />
                     </button>
                   </div>
@@ -402,7 +413,7 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
                       <Inbox size={15} />
                     </button>
                   )}
-                  <button className="icon-btn danger" title="Delete" onClick={() => remove(d)}>
+                  <button className="icon-btn danger" title="Delete (D)" onClick={() => remove(d)}>
                     <Trash2 size={15} />
                   </button>
                 </div>

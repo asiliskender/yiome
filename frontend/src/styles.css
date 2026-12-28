@@ -1396,7 +1396,7 @@ mark.hl.flash {
 }
 .video-body > * {
   /* Player height: 16:9 of the column, capped so short windows keep room for the transcript. */
-  --player-h: min(56.25cqi, 60vh);
+  --player-h: min(56.25cqi, var(--player-max-h, 60vh));
 }
 .video-frame {
   position: sticky;
@@ -1917,6 +1917,9 @@ mark.hl.flash {
   gap: 12px;
   font-size: 12.5px;
   color: var(--muted);
+}
+.text-settings .segmented button {
+  white-space: nowrap;
 }
 .text-settings .segmented button.value {
   color: var(--text);

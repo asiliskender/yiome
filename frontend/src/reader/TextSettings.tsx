@@ -1,13 +1,23 @@
 import { useEffect, useRef } from "react";
 
+/** Column widths in px, for articles and videos. */
+const WIDTHS = { narrow: 600, medium: 700, wide: 840, xwide: 1100, xxwide: 1400 };
+type Width = keyof typeof WIDTHS;
+const WIDTH_LABELS: [Width, string][] = [
+  ["narrow", "Narrow"],
+  ["medium", "Medium"],
+  ["wide", "Wide"],
+  ["xwide", "Extra wide"],
+  ["xxwide", "XX wide"],
+];
+
 export interface TextPrefs {
   size: number;
-  width: "narrow" | "medium" | "wide";
+  width: Width;
   font: "serif" | "sans";
 }
 
 const DEFAULTS: TextPrefs = { size: 19, width: "medium", font: "serif" };
-const WIDTHS = { narrow: 600, medium: 700, wide: 840 };
 
 export function loadTextPrefs(): TextPrefs {
   try {
@@ -21,6 +31,8 @@ export function textPrefStyle(p: TextPrefs): React.CSSProperties {
   return {
     "--reader-size": `${p.size}px`,
     "--reader-width": `${WIDTHS[p.width]}px`,
+    // The widest columns need a taller player, or the video would stop growing.
+    "--player-max-h": WIDTHS[p.width] > WIDTHS.wide ? "70vh" : "60vh",
     "--reader-font": p.font === "serif" ? "var(--serif)" : "var(--sans)",
   } as React.CSSProperties;
 }
@@ -66,9 +78,9 @@ export default function TextSettings({ prefs, onChange, onClose }: { prefs: Text
       <div className="setting">
         <span>Width</span>
         <div className="segmented">
-          {(["narrow", "medium", "wide"] as const).map((w) => (
+          {WIDTH_LABELS.map(([w, label]) => (
             <button key={w} className={prefs.width === w ? "active" : ""} onClick={() => onChange({ ...prefs, width: w })}>
-              {w[0].toUpperCase() + w.slice(1)}
+              {label}
             </button>
           ))}
         </div>
