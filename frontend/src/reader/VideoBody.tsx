@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { api, formatTime, type Doc, type Segment } from "../api";
 import { nodeAt, paintHighlights, scrollToHighlight, selectionOffsets } from "../highlighter";
+import { ease, segmentAt } from "./followScroll";
 import { handleMarkClick, paintable, selectionRect, type BodyHandle, type BodyProps } from "./types";
 
 /* Minimal typing for the YouTube IFrame Player API. */
@@ -33,6 +34,9 @@ function loadYouTubeApi(): Promise<void> {
   return ytReady;
 }
 
+/** How long following waits after the reader scrolls by hand. */
+const HOLD_MS = 3000;
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Segments grouped into ~30 second paragraphs. Timestamps are CSS-only so they never count as text. */
@@ -62,6 +66,8 @@ export default function VideoBody({ doc, highlights, onSelection, onMarkClick, o
   const playerEl = useRef<HTMLDivElement>(null);
   const player = useRef<YTPlayer | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  /** Following is paused until this time (performance.now()), so it never fights the reader. */
+  const holdUntil = useRef(0);
   const [follow, setFollow] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [noteText, setNoteText] = useState("");
@@ -92,30 +98,81 @@ export default function VideoBody({ doc, highlights, onSelection, onMarkClick, o
     paintHighlights(root.current!, paintable(highlights));
   }, [highlights, html]);
 
-  // Mark the segment being played and keep it in view.
+  // Mark the segment being played and scroll the transcript along with the video.
   useEffect(() => {
-    if (!segs.length) return;
-    let last = -1;
-    const timer = setInterval(() => {
-      const p = player.current;
-      if (!p?.getCurrentTime) return;
-      const t = p.getCurrentTime();
-      let lo = 0;
-      let hi = segs.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (segs[mid].start <= t) lo = mid;
-        else hi = mid - 1;
+    const scroller = root.current?.closest<HTMLElement>(".reader-scroll");
+    if (!segs.length || !scroller) return;
+    const els = [...root.current!.querySelectorAll<HTMLElement>(".seg")];
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let active = -1;
+    let time = -1;
+    let timeChangedAt = -Infinity;
+    let lastFrame = performance.now();
+    let pos = scroller.scrollTop;
+    let raf = 0;
+
+    // Where to scroll so that a segment sits in the middle of the space below the player.
+    const targetFor = (i: number) => {
+      const el = els[i];
+      const covered = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+      const r = el.getBoundingClientRect();
+      const middle = r.top + r.height / 2 - scroller.getBoundingClientRect().top;
+      return scroller.scrollTop + middle - (covered + scroller.clientHeight) / 2;
+    };
+
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const elapsed = Math.min(100, now - lastFrame);
+      lastFrame = now;
+      const t = player.current?.getCurrentTime?.();
+      if (t === undefined) return;
+      if (t !== time) {
+        // The first reading is only where the player starts, not playback.
+        if (time >= 0) timeChangedAt = now;
+        time = t;
       }
-      if (lo === last) return;
-      root.current?.querySelector(`.seg[data-i="${last}"]`)?.classList.remove("active");
-      const el = root.current?.querySelector<HTMLElement>(`.seg[data-i="${lo}"]`);
-      el?.classList.add("active");
-      last = lo;
+      const { index, fraction } = segmentAt(segs, t);
+      const changed = index !== active;
+      if (changed) {
+        els[active]?.classList.remove("active");
+        els[index]?.classList.add("active");
+        active = index;
+      }
+
+      // Scrolled by something else (scrollbar, keyboard): leave the page alone for a while.
+      if (Math.abs(scroller.scrollTop - pos) > 2) holdUntil.current = Math.max(holdUntil.current, now + HOLD_MS);
       const sel = window.getSelection();
-      if (follow && el && (!sel || sel.isCollapsed)) el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 500);
-    return () => clearInterval(timer);
+      const playing = now - timeChangedAt < 2000;
+      if (!follow || !playing || now < holdUntil.current || (sel && !sel.isCollapsed)) {
+        pos = scroller.scrollTop;
+        return;
+      }
+
+      let target = targetFor(index);
+      if (reduceMotion.matches) {
+        if (!changed) return;
+        pos = target;
+      } else {
+        if (index + 1 < els.length) target += (targetFor(index + 1) - target) * fraction;
+        target = Math.min(Math.max(0, target), scroller.scrollHeight - scroller.clientHeight);
+        pos = ease(pos, target, elapsed, 400);
+      }
+      scroller.scrollTop = pos;
+      if (Math.abs(scroller.scrollTop - pos) > 1) pos = scroller.scrollTop;
+    };
+    raf = requestAnimationFrame(frame);
+
+    const hold = () => {
+      holdUntil.current = performance.now() + HOLD_MS;
+    };
+    scroller.addEventListener("wheel", hold, { passive: true });
+    scroller.addEventListener("touchmove", hold, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      els[active]?.classList.remove("active");
+      scroller.removeEventListener("wheel", hold);
+      scroller.removeEventListener("touchmove", hold);
+    };
   }, [segs, follow]);
 
   const seek = (t: number) => {
@@ -127,6 +184,7 @@ export default function VideoBody({ doc, highlights, onSelection, onMarkClick, o
     ref,
     () => ({
       scrollTo: (h) => {
+        holdUntil.current = performance.now() + 1000;
         scrollToHighlight(root.current!, h.id);
         if (h.position.time !== undefined) seek(h.position.time);
       },

@@ -125,7 +125,8 @@ export default function Reader() {
   useEffect(() => {
     const el = scroller.current;
     if (!el || !doc || doc.kind === "note") return;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let latest = doc.progress;
     let last = doc.progress;
     const onScroll = () => {
       setPending(null);
@@ -133,11 +134,13 @@ export default function Reader() {
       const p = max > 0 ? Math.min(1, el.scrollTop / max) : 0;
       setProgress(p);
       setScrolled(el.scrollTop > 8);
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (Math.abs(p - last) > 0.01) {
-          last = p;
-          api.updateDocument(doc.id, { progress: Number(p.toFixed(3)) }).catch(() => {});
+      latest = p;
+      // Save at intervals rather than when scrolling stops: a playing video never stops scrolling.
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        if (Math.abs(latest - last) > 0.01) {
+          last = latest;
+          api.updateDocument(doc.id, { progress: Number(latest.toFixed(3)) }).catch(() => {});
         }
       }, 1200);
     };
