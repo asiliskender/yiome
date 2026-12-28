@@ -3,12 +3,13 @@ import { useEffect, useRef } from "react";
 /** Column widths in px, for articles and videos. */
 const WIDTHS = { narrow: 600, medium: 700, wide: 840, xwide: 1100, xxwide: 1400 };
 type Width = keyof typeof WIDTHS;
-const WIDTH_LABELS: [Width, string][] = [
-  ["narrow", "Narrow"],
-  ["medium", "Medium"],
-  ["wide", "Wide"],
-  ["xwide", "Extra wide"],
-  ["xxwide", "XX wide"],
+/** Label and full name. The keys are saved in the browser, so they stay as they are. */
+const WIDTH_LABELS: [Width, string, string][] = [
+  ["narrow", "S", "Small"],
+  ["medium", "M", "Medium"],
+  ["wide", "L", "Large"],
+  ["xwide", "XL", "Extra large"],
+  ["xxwide", "XXL", "Extra extra large"],
 ];
 
 export interface TextPrefs {
@@ -78,8 +79,8 @@ export default function TextSettings({ prefs, onChange, onClose }: { prefs: Text
       <div className="setting">
         <span>Width</span>
         <div className="segmented">
-          {WIDTH_LABELS.map(([w, label]) => (
-            <button key={w} className={prefs.width === w ? "active" : ""} onClick={() => onChange({ ...prefs, width: w })}>
+          {WIDTH_LABELS.map(([w, label, name]) => (
+            <button key={w} title={name} aria-label={name} className={prefs.width === w ? "active" : ""} onClick={() => onChange({ ...prefs, width: w })}>
               {label}
             </button>
           ))}

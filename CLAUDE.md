@@ -97,7 +97,7 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
   - Library (Articles / PDFs / Books / Videos / Tags), Feed (feeds plus Manage feeds), Highlights, and a Pinned group with Favorites.
   - A hide toggle, also on the `[` key.
 - **Statuses:** only Inbox and Archive. Later was removed: the inbox is already "to read".
-- **Width:** one setting for articles and videos, in the text settings menu (T): Narrow, Medium, Wide, Extra wide, XX wide (`WIDTHS` in `TextSettings.tsx`). For 0.3.5 the owner rejected a separate video width and a column that grows with the window: more choices in the existing setting were enough.
+- **Width:** one setting for articles and videos, in the text settings menu (T): S, M, L, XL, XXL (`WIDTHS` in `TextSettings.tsx`). The owner picked these names over Narrow … XX wide in 0.3.6; the saved keys are still `narrow` … `xxwide`. For 0.3.5 the owner rejected a separate video width and a column that grows with the window: more choices in the existing setting were enough.
 - **Deleting:** `D` deletes the open document, or the selected one in a list, the way `E` archives. It does exactly what the trash button does: library documents ask for confirmation because deleting is permanent, unsaved feed items don't.
 - **Notes:** users can't create standalone notes any more. Old ones stay readable.
 - **Defaults:** transcript language `en`. The port is bound to `127.0.0.1`, because yiome has no login.
@@ -121,3 +121,4 @@ All of this happened on 2026-12-12 unless noted.
 10. On 2026-12-15, for 0.3.0: real covers. PDFs and books show their first page; articles without an og:image use a picture from the article.
 11. On 2026-12-28, 0.3.1 to 0.3.4, mostly the video page: the player stays fully visible below the reader bar, the transcript scrolls smoothly with the speech, the sidebar can be reopened from the reader, and videos resume where they were left. The release build no longer runs the frontend under emulation.
 12. On 2026-12-28, for 0.3.5: Extra wide and XX wide in the Width setting, so videos can be larger on wide screens, deleting with `D`, `Space` to play and pause, and the rule to keep this file up to date. Release notes started in `CHANGELOG.md`, which also covers the older versions.
+13. On 2026-12-28, for 0.3.6: the Width choices are named S, M, L, XL and XXL.
