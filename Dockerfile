@@ -1,5 +1,7 @@
 # ---- frontend build ----
-FROM node:22-alpine AS frontend
+# Runs on the build machine's own platform: the output is the same for every platform,
+# and npm ci can hang under arm64 emulation in the release workflow.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
 WORKDIR /src
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
