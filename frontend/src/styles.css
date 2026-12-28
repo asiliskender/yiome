@@ -1449,7 +1449,8 @@ mark.hl.flash {
   content: attr(data-ts);
   position: absolute;
   left: 0;
-  top: 5px;
+  /* Larger text has a lower baseline; keep the time on it. */
+  top: calc(5px + var(--text-grow, 0px) * 1.15);
   font-family: var(--sans);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
@@ -1962,9 +1963,19 @@ mark.hl.flash {
   content: "·";
   margin: 0 7px;
 }
-.reader-content.kind-article,
-.reader-content.kind-video {
+.reader-content.kind-article {
   max-width: calc(var(--reader-width, 700px) + 64px);
+}
+/* On wide screens the video column grows with the reader, up to 1.6 times the chosen width.
+   It stops where the player reaches its height cap (60vh), so the text stays as wide as the video. */
+.reader-scroll {
+  container-type: inline-size;
+}
+.reader-head.kind-video,
+.reader-content.kind-video {
+  max-width: calc(
+    max(var(--reader-width, 700px), min(var(--reader-width, 700px) * 1.6, 65cqi, 60vh * 16 / 9)) + 64px
+  );
 }
 .reader-content.kind-pdf,
 .reader-content.kind-note {
@@ -1975,7 +1986,9 @@ mark.hl.flash {
   font-size: var(--reader-size, 19px);
 }
 .transcript.reading {
-  font-size: calc(var(--reader-size, 19px) - 2px);
+  /* The text grows with the column (100cqi here is .video-body), so lines don't get too long. */
+  --text-grow: calc(max(0px, 100cqi - var(--reader-width, 700px)) * 0.012);
+  font-size: calc(var(--reader-size, 19px) - 2px + var(--text-grow));
 }
 .reader-loading {
   max-width: 700px;
