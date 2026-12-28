@@ -47,7 +47,7 @@ A self-hosted read-later and highlighting app, similar to Readwise Reader. It sa
   - `dockerhub-description.yml`: pushes `DOCKERHUB.md` to the Docker Hub overview.
 - `CHANGELOG.md`: release notes for every version, newest first.
 - `README.md`: the full guide, written for non-technical users step by step. Keep it that clear.
-- `DOCKERHUB.md`: the short version shown on Docker Hub. Images in it need absolute URLs.
+- `DOCKERHUB.md`: the short version shown on Docker Hub. Images in it need absolute URLs. Its library picture is `docs/screenshot-library.png` on `main`, the same file the README uses, so one new file updates both. Retake it when the library page changes (1280×800 at 2x, grid view, AI-themed sample documents).
 
 ## Commands
 
