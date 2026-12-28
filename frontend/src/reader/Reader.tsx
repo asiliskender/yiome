@@ -322,7 +322,7 @@ export default function Reader() {
                 <button className={`icon-btn${showText ? " pressed" : ""}`} title="Text settings (T)" aria-label="Text settings" onClick={() => setShowText((v) => !v)}>
                   <Type size={17} />
                 </button>
-                {showText && <TextSettings prefs={textPrefs} video={doc.kind === "video"} onChange={updatePrefs} onClose={() => setShowText(false)} />}
+                {showText && <TextSettings prefs={textPrefs} onChange={updatePrefs} onClose={() => setShowText(false)} />}
               </div>
             )}
             <button className="icon-btn" title={focus ? "Exit focus mode (F)" : "Focus mode (F)"} aria-label="Focus mode" onClick={() => setFocus((f) => !f)}>

@@ -30,7 +30,7 @@ Select text and pick one of five colors, then add a note and tags. Every highlig
 
 ### Videos
 
-Highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump to that moment, or add a note at the current moment. The library shows each video's length. To make the video and its transcript larger or smaller, open the text settings (the **T** button at the top) and pick a **Video width**.
+Highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump to that moment, or add a note at the current moment. The library shows each video's length. To make the video larger or smaller, open the text settings (the **T** button at the top) and pick a **Width**.
 
 <img src="docs/screenshot-video.png" alt="A YouTube talk on large language models with its transcript below; each highlight shows its timestamp in the panel on the right">
 

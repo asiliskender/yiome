@@ -74,7 +74,6 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
 - **`progress` means two things.** For articles and PDFs it is the scroll position. For videos it is the share of the video watched, saved by `VideoBody` while playing, and the player resumes from it. Scrolling never changes a video's progress. Videos last opened before 0.3.4 still hold a scroll-based value until they are played.
 - **The transcript follows the video in a `requestAnimationFrame` loop.** It writes `scrollTop` on every frame, so anything else that scrolls the reader must pause it through `holdUntil`. Saving the position uses a timer instead, because animation frames stop in background tabs.
 - **The reader bar covers the top 52px of the reader** (`--reader-bar-h`). Anything sticky or fixed there must sit below it or above its `z-index`. The video player and the show-sidebar button were both hidden behind it once.
-- **The video page has its own width setting** (`videoWidth`, "Video width" in the text settings menu; `VIDEO_WIDTHS` in `TextSettings.tsx`). The column grows with the reader pane (container units on `.reader-scroll`) and stops at the player's height cap, so text and video stay equally wide. The transcript text grows with it. Articles use `width`, which stays exact.
 - **Page shortcuts go through `useHotkeys`.** It ignores keys pressed while typing, with Cmd/Ctrl/Alt, or while a dialog (`aria-modal`) is open. Destructive shortcuts must also ignore `e.repeat`, so holding a key doesn't delete one item after another. New shortcuts belong in `ShortcutsHelp.tsx` too.
 - **Covers:** a PDF's cover is its first page, rendered with pypdfium2 to `files/thumbs/<file>.jpg` when the file is saved and served at `/api/documents/{id}/thumb`; the list API puts that URL in `image_url`. Articles without `og:image` use the first real picture in the body (`first_content_image` skips icons, logos and spacers). Older documents get both at startup (`backfill_covers`), which only sets `image_url`, never `content_html`.
 - **Feed items are documents with `in_library = 0`.** Saving, tagging or highlighting one sets `in_library = 1`.
@@ -96,7 +95,7 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
   - Library (Articles / PDFs / Books / Videos / Tags), Feed (feeds plus Manage feeds), Highlights, and a Pinned group with Favorites.
   - A hide toggle, also on the `[` key.
 - **Statuses:** only Inbox and Archive. Later was removed: the inbox is already "to read".
-- **Video width:** videos are larger on wide screens, and the owner wanted the width to be adjustable. It is a Narrow / Medium / Wide choice in the text settings menu (T), separate from the article width.
+- **Width:** one setting for articles and videos, in the text settings menu (T): Narrow, Medium, Wide, Extra wide, XX wide (`WIDTHS` in `TextSettings.tsx`). For 0.3.5 the owner rejected a separate video width and a column that grows with the window: more choices in the existing setting were enough.
 - **Deleting:** `D` deletes the open document, or the selected one in a list, the way `E` archives. It does exactly what the trash button does: library documents ask for confirmation because deleting is permanent, unsaved feed items don't.
 - **Notes:** users can't create standalone notes any more. Old ones stay readable.
 - **Defaults:** transcript language `en`. The port is bound to `127.0.0.1`, because yiome has no login.
@@ -119,4 +118,4 @@ All of this happened on 2026-12-12 unless noted.
 9. On 2026-12-14, for 0.2.0: sort by length (Longest / Shortest, in minutes to read or watch), video lengths in the library, and Books as a shelf for PDFs.
 10. On 2026-12-15, for 0.3.0: real covers. PDFs and books show their first page; articles without an og:image use a picture from the article.
 11. On 2026-12-28, 0.3.1 to 0.3.4, mostly the video page: the player stays fully visible below the reader bar, the transcript scrolls smoothly with the speech, the sidebar can be reopened from the reader, and videos resume where they were left. The release build no longer runs the frontend under emulation.
-12. On 2026-12-28, for 0.3.5: larger videos and transcript on wide screens, a Video width setting, deleting with `D`, and the rule to keep this file up to date.
+12. On 2026-12-28, for 0.3.5: Extra wide and XX wide in the Width setting, so videos can be larger on wide screens, deleting with `D`, and the rule to keep this file up to date.
