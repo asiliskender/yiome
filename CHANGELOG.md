@@ -2,6 +2,12 @@
 
 What changed in each version of yiome, newest first. The section for a version is also the text of its [GitHub release](https://github.com/asiliskender/yiome/releases).
 
+## 0.3.7
+
+- **The library opens on Inbox.** Library, Articles, PDFs, Books, Videos, tags and Favorites now have two tabs, Inbox and Archive. The All tab is gone.
+- When a search, a tag or Favorites also has documents under the other tab, yiome says how many and takes you there with one click.
+- The document count is right after you archive something from the list, and holding E no longer archives one document after another.
+
 ## 0.3.6
 
 - **Shorter names for the widths** in the text settings: S, M, L, XL and XXL instead of Narrow to XX wide. The widths are the same, and your choice is kept.

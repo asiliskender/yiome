@@ -97,6 +97,7 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
   - Library (Articles / PDFs / Books / Videos / Tags), Feed (feeds plus Manage feeds), Highlights, and a Pinned group with Favorites.
   - A hide toggle, also on the `[` key.
 - **Statuses:** only Inbox and Archive. Later was removed: the inbox is already "to read".
+- **Library tabs:** Inbox and Archive, on every library page, always opening on Inbox (`libraryStatus` in `api.ts`). The owner had the All tab removed in 0.3.7; don't bring it back. So that nothing seems lost, a search, tag or Favorites page says how many documents match under the other tab ("2 more in Archive"). The Feed page keeps its own tabs: New, Seen, All.
 - **Width:** one setting for articles and videos, in the text settings menu (T): S, M, L, XL, XXL (`WIDTHS` in `TextSettings.tsx`). The owner picked these names over Narrow … XX wide in 0.3.6; the saved keys are still `narrow` … `xxwide`. For 0.3.5 the owner rejected a separate video width and a column that grows with the window: more choices in the existing setting were enough.
 - **Deleting:** `D` deletes the open document, or the selected one in a list, the way `E` archives. It does exactly what the trash button does: library documents ask for confirmation because deleting is permanent, unsaved feed items don't.
 - **Notes:** users can't create standalone notes any more. Old ones stay readable.
@@ -122,3 +123,4 @@ All of this happened on 2026-12-12 unless noted.
 11. On 2026-12-28, 0.3.1 to 0.3.4, mostly the video page: the player stays fully visible below the reader bar, the transcript scrolls smoothly with the speech, the sidebar can be reopened from the reader, and videos resume where they were left. The release build no longer runs the frontend under emulation.
 12. On 2026-12-28, for 0.3.5: Extra wide and XX wide in the Width setting, so videos can be larger on wide screens, deleting with `D`, `Space` to play and pause, and the rule to keep this file up to date. Release notes started in `CHANGELOG.md`, which also covers the older versions.
 13. On 2026-12-28, for 0.3.6: the Width choices are named S, M, L, XL and XXL.
+14. On 2026-12-28, for 0.3.7: the All tab was removed from the library pages; they open on Inbox.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatTime, hostOf, quoteText, readingMinutes, relativeDate, type Highlight } from "./api";
+import { formatTime, hostOf, libraryStatus, quoteText, readingMinutes, relativeDate, type Highlight } from "./api";
 
 describe("formatTime", () => {
   it("shows minutes and seconds, and hours when needed", () => {
@@ -21,6 +21,15 @@ describe("hostOf", () => {
     expect(hostOf("https://www.example.com/a")).toBe("example.com");
     expect(hostOf("not a url")).toBeNull();
     expect(hostOf(null)).toBeNull();
+  });
+});
+
+describe("libraryStatus", () => {
+  it("opens on the inbox unless the archive is asked for", () => {
+    expect(libraryStatus(null)).toBe("inbox");
+    expect(libraryStatus("inbox")).toBe("inbox");
+    expect(libraryStatus("archive")).toBe("archive");
+    expect(libraryStatus("later")).toBe("inbox");
   });
 });
 
