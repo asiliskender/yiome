@@ -355,7 +355,7 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
                       </div>
                     )}
                     {d.progress > 0.01 && (
-                      <div className="progress" aria-label={`${Math.round(d.progress * 100)}% read`}>
+                      <div className="progress" aria-label={`${Math.round(d.progress * 100)}% ${d.kind === "video" ? "watched" : "read"}`}>
                         <div style={{ width: `${Math.round(d.progress * 100)}%` }} />
                       </div>
                     )}

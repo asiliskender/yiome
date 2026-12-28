@@ -86,6 +86,7 @@ export default function Reader() {
       .then((d) => {
         setDoc(d);
         setHighlights(d.highlights);
+        if (d.kind === "video") setProgress(d.progress);
         // Opening a feed item marks it as seen.
         if (!d.in_library && d.status === "inbox") {
           api
@@ -125,22 +126,20 @@ export default function Reader() {
   useEffect(() => {
     const el = scroller.current;
     if (!el || !doc || doc.kind === "note") return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let latest = doc.progress;
+    let timer: ReturnType<typeof setTimeout>;
     let last = doc.progress;
     const onScroll = () => {
       setPending(null);
+      setScrolled(el.scrollTop > 8);
+      if (doc.kind === "video") return; // For videos progress is the time watched, see VideoBody.
       const max = el.scrollHeight - el.clientHeight;
       const p = max > 0 ? Math.min(1, el.scrollTop / max) : 0;
       setProgress(p);
-      setScrolled(el.scrollTop > 8);
-      latest = p;
-      // Save at intervals rather than when scrolling stops: a playing video never stops scrolling.
-      timer ??= setTimeout(() => {
-        timer = undefined;
-        if (Math.abs(latest - last) > 0.01) {
-          last = latest;
-          api.updateDocument(doc.id, { progress: Number(latest.toFixed(3)) }).catch(() => {});
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (Math.abs(p - last) > 0.01) {
+          last = p;
+          api.updateDocument(doc.id, { progress: Number(p.toFixed(3)) }).catch(() => {});
         }
       }, 1200);
     };
@@ -418,6 +417,7 @@ export default function Reader() {
               ref={body}
               {...bodyProps}
               onDocChange={setDoc}
+              onProgress={setProgress}
               onTimeNote={async (text, time) => {
                 const h = await api.createHighlight(doc.id, { text, color: "blue", position: { time } });
                 setHighlights((hs) => [...hs, h]);
