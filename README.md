@@ -52,7 +52,7 @@ Subscribe to blogs and newsletters; a site address is enough, yiome finds the fe
 
 ### Search, filter and organize
 
-Full-text search over titles, content, authors, highlights and notes. Filter by type, tag, status and highlight color. Sort by date, title or length: **Longest** and **Shortest** put articles, PDFs and videos on one scale, minutes to read or to watch. Keep documents in **Inbox** or **Archive**, star favorites, tag documents and highlights, and pick up where you stopped reading. All your highlights from every source are on one page.
+Full-text search over titles, content, authors, highlights and notes. Filter by type, tag, status and highlight color. Sort by date, title or length: **Longest** and **Shortest** put articles, PDFs and videos on one scale, minutes to read or to watch. Your library opens on the **Inbox**; move what you have finished to the **Archive**, star favorites, tag documents and highlights, and pick up where you stopped reading. All your highlights from every source are on one page.
 
 <img src="docs/screenshot-highlights.png" alt="The Highlights page: highlights as quote cards in columns, each with its color, note, tags and source, with filters for source type, tag and color">
 
