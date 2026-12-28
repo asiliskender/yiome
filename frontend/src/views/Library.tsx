@@ -1,7 +1,7 @@
 import { Archive, BookmarkPlus, BookOpen, Check, FileText, Highlighter, Inbox, LayoutGrid, LayoutList, Library as LibraryIcon, Plus, RotateCcw, Rss, Star, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api, formatTime, hostOf, KIND_LABEL, notifyChanged, readingMinutes, relativeDate, STATUS_LABEL, type DocSummary, type Feed, type KindFilter, type Status } from "../api";
+import { api, formatTime, hostOf, KIND_LABEL, libraryStatus, notifyChanged, readingMinutes, relativeDate, STATUS_LABEL, type DocSummary, type Feed, type KindFilter, type Status } from "../api";
 import type { AddTab } from "../components/AddDialog";
 import Cover from "../components/Cover";
 import { useDebounced, useHotkeys } from "../hooks";
@@ -80,6 +80,8 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
   const debouncedQ = useDebounced(q, 250);
   const [items, setItems] = useState<DocSummary[] | null>(null);
   const [total, setTotal] = useState(0);
+  /** Matching documents under the other tab, so a search, tag or favorite there isn't missed. */
+  const [elsewhere, setElsewhere] = useState(0);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState(0);
@@ -89,7 +91,7 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
 
   const feedTab = params.get("show") ?? "new";
   const feedId = feedMode && params.get("feed") ? Number(params.get("feed")) : undefined;
-  const status = feedMode ? FEED_STATUS[feedTab] : ((params.get("status") as Status | null) ?? undefined);
+  const status = feedMode ? FEED_STATUS[feedTab] : libraryStatus(params.get("status"));
   const [feeds, setFeeds] = useState<Feed[] | null>(null);
   const kind = (params.get("kind") as KindFilter | null) ?? undefined;
   const tag = params.get("tag") ?? undefined;
@@ -114,14 +116,21 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .listDocuments(
-        feedMode ? { q: debouncedQ, status, kind, feed: true, feed_id: feedId, sort } : { q: debouncedQ, status, kind, tag, favorite, sort },
-      )
+    const load = async () => {
+      if (feedMode) return { ...(await api.listDocuments({ q: debouncedQ, status, kind, feed: true, feed_id: feedId, sort })), other: 0 };
+      const filters = { q: debouncedQ, kind, tag, favorite };
+      const [r, other] = await Promise.all([
+        api.listDocuments({ ...filters, status, sort }),
+        api.listDocuments({ ...filters, status: status === "archive" ? "inbox" : "archive", limit: 1 }),
+      ]);
+      return { ...r, other: other.total };
+    };
+    load()
       .then((r) => {
         if (cancelled) return;
         setItems(r.items);
         setTotal(r.total);
+        setElsewhere(r.other);
         setError("");
       })
       .catch((e) => !cancelled && setError(e.message));
@@ -144,11 +153,15 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
     try {
       await api.updateDocument(doc.id, patch);
       if (feedMode) notifyChanged(); // new-item counts in the sidebar
-      if (patch.status && status && patch.status !== status) setItems((list) => list && list.filter((d) => d.id !== doc.id));
+      const leavesTab = !!patch.status && !!status && patch.status !== status;
       // On the PDFs or Books page, a document moved to the other shelf leaves the list.
-      if (patch.is_book !== undefined && (kind === "pdf" || kind === "book")) {
+      const leavesShelf = patch.is_book !== undefined && (kind === "pdf" || kind === "book");
+      if (leavesTab || leavesShelf) {
         setItems((list) => list && list.filter((d) => d.id !== doc.id));
         setTotal((n) => n - 1);
+        if (leavesTab) setElsewhere((n) => n + 1);
+        // When the last row leaves, select the one above it.
+        setSelected((i) => Math.max(0, Math.min(i, (items?.length ?? 0) - 2)));
       }
     } catch (e) {
       setError((e as Error).message);
@@ -205,7 +218,8 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
     } else if (e.key === "Enter" || key === "o") {
       navigate(`/doc/${doc.id}`);
     } else if (key === "e") {
-      update(doc, { status: doc.status === "archive" ? "inbox" : "archive" });
+      // The document leaves the tab, so holding the key must not archive the next ones too.
+      if (!e.repeat) update(doc, { status: doc.status === "archive" ? "inbox" : "archive" });
     } else if (key === "d") {
       // Holding the key must not delete one item after another.
       if (!e.repeat) remove(doc);
@@ -219,6 +233,8 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
   });
 
   const grid = view === "grid";
+  const otherTab: Status = status === "archive" ? "inbox" : "archive";
+  const openOtherTab = () => setParam("status", otherTab === "inbox" ? null : otherTab);
 
   return (
     <div className="page">
@@ -249,9 +265,9 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
                   {label}
                 </button>
               ))
-            : ([undefined, "inbox", "archive"] as (Status | undefined)[]).map((s) => (
-                <button key={s ?? "all"} className={status === s ? "active" : ""} onClick={() => setParam("status", s ?? null)}>
-                  {s ? STATUS_LABEL[s] : "All"}
+            : (["inbox", "archive"] as Status[]).map((s) => (
+                <button key={s} className={status === s ? "active" : ""} onClick={() => setParam("status", s === "inbox" ? null : s)}>
+                  {STATUS_LABEL[s]}
                 </button>
               ))}
         </nav>
@@ -317,12 +333,19 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
       ) : items.length === 0 ? (
         <div className="empty-state">
           <LibraryIcon size={36} strokeWidth={1.25} />
-          {debouncedQ ? (
+          {elsewhere > 0 ? (
+            <>
+              <h2>{debouncedQ ? `No results in ${STATUS_LABEL[status ?? "inbox"]}` : `Nothing in ${STATUS_LABEL[status ?? "inbox"]}`}</h2>
+              <button className="btn" onClick={openOtherTab}>
+                Show {elsewhere} in {STATUS_LABEL[otherTab]}
+              </button>
+            </>
+          ) : debouncedQ ? (
             <>
               <h2>No results</h2>
               <p>Nothing matches “{debouncedQ}”. Try fewer or different words.</p>
             </>
-          ) : kind === "book" && !status ? (
+          ) : kind === "book" ? (
             <>
               <h2>No books yet</h2>
               <p>Upload a PDF as a book, or move one here from PDFs with the book button on it.</p>
@@ -344,6 +367,14 @@ export default function Library({ onAdd, feedMode = false }: { onAdd: (tab: AddT
         <>
           <div className="list-count">
             {total} {feedMode ? (total === 1 ? "item" : "items") : total === 1 ? "document" : "documents"}
+            {elsewhere > 0 && (debouncedQ || tag || favorite) && (
+              <>
+                {" · "}
+                <button className="link-btn" onClick={openOtherTab}>
+                  {elsewhere} more in {STATUS_LABEL[otherTab]}
+                </button>
+              </>
+            )}
           </div>
           <ul ref={listRef} className={grid ? "doc-grid" : "doc-list"}>
             {items.map((d, i) => (

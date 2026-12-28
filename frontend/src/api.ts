@@ -18,6 +18,11 @@ export const STATUS_LABEL: Record<Status, string> = {
   archive: "Archive",
 };
 
+/** The library tab from ?status=. Inbox is the default; there is no tab for both. */
+export function libraryStatus(param: string | null): Status {
+  return param === "archive" ? "archive" : "inbox";
+}
+
 export interface Position {
   start?: number;
   end?: number;
@@ -158,6 +163,7 @@ export const api = {
     feed?: boolean;
     feed_id?: number;
     sort?: string;
+    limit?: number;
   }) =>
     req<{ items: DocSummary[]; total: number }>(`/api/documents${qs(p)}`),
   getDocument: (id: number) => req<Doc>(`/api/documents/${id}`),
