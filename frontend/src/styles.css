@@ -162,7 +162,8 @@ kbd {
   position: fixed;
   top: 14px;
   left: 14px;
-  z-index: 20;
+  /* Above the reader bar, which covers the same corner. */
+  z-index: 21;
   width: 32px;
   height: 32px;
   background: var(--raised);
@@ -171,6 +172,16 @@ kbd {
 }
 .app.sidebar-collapsed {
   grid-template-columns: 1fr;
+}
+/* In the reader the button joins the bar, to the left of Back. */
+.sidebar-collapsed:has(.reader-bar) .sidebar-open {
+  top: calc((var(--reader-bar-h) - 32px) / 2);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.sidebar-collapsed:has(.reader-bar) .sidebar-open:hover {
+  background: var(--hover);
 }
 
 .nav-tree {
@@ -1582,14 +1593,28 @@ mark.hl.flash {
     display: none;
   }
 }
+/* Without a wide margin, page titles make room for the show-sidebar button. */
+@media (max-width: 1160px) {
+  .sidebar-collapsed .page:not(.narrow) {
+    padding-left: 60px;
+  }
+}
+@media (max-width: 800px) {
+  .sidebar-collapsed .page.narrow {
+    padding-left: 60px;
+  }
+}
 @media (max-width: 760px) {
   .app {
     grid-template-columns: 1fr;
   }
-  .sidebar {
+  .sidebar,
+  .sidebar-open {
     display: none;
   }
-  .page {
+  .page,
+  .sidebar-collapsed .page.narrow,
+  .sidebar-collapsed .page:not(.narrow) {
     padding: 18px;
   }
 }
@@ -1762,6 +1787,11 @@ mark.hl.flash {
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid transparent;
+}
+@media (min-width: 761px) {
+  .sidebar-collapsed .reader-bar {
+    padding-left: 52px;
+  }
 }
 .reader-bar.scrolled {
   border-bottom-color: var(--border);
@@ -1978,8 +2008,12 @@ mark.hl.flash {
   grid-template-columns: 1fr;
 }
 .focus-mode .sidebar,
+.focus-mode .sidebar-open,
 .focus-mode .hl-panel {
   display: none;
+}
+.focus-mode .reader-bar {
+  padding-left: 16px;
 }
 .focus-mode .reader {
   grid-template-columns: 1fr;
