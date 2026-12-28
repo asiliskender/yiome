@@ -55,6 +55,8 @@ jobs:
     needs: tag
     if: needs.tag.outputs.tag != ''
     runs-on: ubuntu-latest
+    # A multi-arch build normally takes about 5 minutes; fail instead of hanging for hours.
+    timeout-minutes: 30
     steps:
       # actions/checkout can't fetch SHA-256 repositories yet (actions/checkout#1843), so check out by hand.
       - name: Check out
