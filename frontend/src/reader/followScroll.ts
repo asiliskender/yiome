@@ -19,3 +19,9 @@ export function segmentAt(segs: Segment[], time: number): { index: number; fract
 export function ease(from: number, to: number, elapsed: number, tau: number): number {
   return to + (from - to) * Math.exp(-elapsed / tau);
 }
+
+/** Where to resume a video, in seconds. Barely started and finished videos play from the beginning. */
+export function resumeTime(progress: number, duration: number | null | undefined): number {
+  if (!duration || progress < 0.005 || progress > 0.98) return 0;
+  return Math.floor(progress * duration);
+}

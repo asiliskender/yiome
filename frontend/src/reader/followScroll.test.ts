@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ease, segmentAt } from "./followScroll";
+import { ease, resumeTime, segmentAt } from "./followScroll";
 
 const segs = [
   { start: 2, dur: 3, text: "a" },
@@ -27,5 +27,17 @@ describe("ease", () => {
     expect(pos).toBeCloseTo(ease(0, 100, 160, 400), 6);
     expect(pos).toBeGreaterThan(0);
     expect(pos).toBeLessThan(100);
+  });
+});
+
+describe("resumeTime", () => {
+  it("continues where the video was left", () => {
+    expect(resumeTime(0.4, 994)).toBe(397);
+  });
+
+  it("starts over when barely started, finished, or of unknown length", () => {
+    expect(resumeTime(0.001, 994)).toBe(0);
+    expect(resumeTime(0.99, 994)).toBe(0);
+    expect(resumeTime(0.4, null)).toBe(0);
   });
 });

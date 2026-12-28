@@ -1,12 +1,15 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { api, formatTime, type Doc, type Segment } from "../api";
 import { nodeAt, paintHighlights, scrollToHighlight, selectionOffsets } from "../highlighter";
-import { ease, segmentAt } from "./followScroll";
+import { ease, resumeTime, segmentAt } from "./followScroll";
 import { handleMarkClick, paintable, selectionRect, type BodyHandle, type BodyProps } from "./types";
 
 /* Minimal typing for the YouTube IFrame Player API. */
 interface YTPlayer {
   getCurrentTime(): number;
+  getDuration(): number;
+  /** -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued */
+  getPlayerState(): number;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   playVideo(): void;
   destroy(): void;
@@ -37,6 +40,9 @@ function loadYouTubeApi(): Promise<void> {
 /** How long following waits after the reader scrolls by hand. */
 const HOLD_MS = 3000;
 
+/** How often the position in the video is saved while it plays. */
+const SAVE_MS = 5000;
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Segments grouped into ~30 second paragraphs. Timestamps are CSS-only so they never count as text. */
@@ -60,9 +66,11 @@ interface Props extends BodyProps {
   ref?: Ref<BodyHandle>;
   onDocChange: (d: Doc) => void;
   onTimeNote: (text: string, time: number) => Promise<void>;
+  /** How much of the video has been watched, 0 to 1. */
+  onProgress: (p: number) => void;
 }
 
-export default function VideoBody({ doc, highlights, onSelection, onMarkClick, onDocChange, onTimeNote, ref }: Props) {
+export default function VideoBody({ doc, highlights, onSelection, onMarkClick, onDocChange, onTimeNote, onProgress, ref }: Props) {
   const playerEl = useRef<HTMLDivElement>(null);
   const player = useRef<YTPlayer | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -74,21 +82,58 @@ export default function VideoBody({ doc, highlights, onSelection, onMarkClick, o
   const segs = useMemo(() => doc.transcript ?? [], [doc.transcript]);
   const html = useMemo(() => transcriptHtml(segs), [segs]);
 
+  const resumeAt = useRef(0);
+
+  /** The current time, or where playback will start if it hasn't yet. */
+  const currentTime = (): number | undefined => {
+    const p = player.current;
+    if (!p?.getCurrentTime || !p.getPlayerState) return undefined;
+    const state = p.getPlayerState();
+    return state === -1 || state === 5 ? resumeAt.current : p.getCurrentTime();
+  };
+
+  // Load the player where the video was left, and keep saving the position while it plays.
   useEffect(() => {
     let cancelled = false;
+    const last = segs[segs.length - 1];
+    const start = resumeTime(doc.progress, doc.duration ?? (last && last.start + last.dur));
+    resumeAt.current = start;
     loadYouTubeApi().then(() => {
       if (cancelled || !playerEl.current || !window.YT) return;
       player.current = new window.YT.Player(playerEl.current, {
         videoId: doc.video_id,
-        playerVars: { rel: 0, modestbranding: 1 },
+        playerVars: { rel: 0, modestbranding: 1, start },
       });
     });
+
+    let watched = doc.progress;
+    let saved = doc.progress;
+    let savedAt = 0;
+    const save = () => {
+      if (watched === saved) return;
+      saved = watched;
+      savedAt = Date.now();
+      api.updateDocument(doc.id, { progress: Number(watched.toFixed(5)) }).catch(() => {});
+    };
+    // A timer rather than animation frames, so it also runs while the tab is in the background.
+    const timer = setInterval(() => {
+      const p = player.current;
+      const state = p?.getPlayerState?.();
+      if (!p || (state !== 0 && state !== 1 && state !== 2)) return;
+      const duration = p.getDuration();
+      if (!duration) return;
+      watched = state === 0 ? 1 : Math.min(1, p.getCurrentTime() / duration);
+      onProgress(watched);
+      if (state !== 1 || Date.now() - savedAt >= SAVE_MS) save();
+    }, 1000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
+      save();
       player.current?.destroy();
       player.current = null;
     };
-  }, [doc.video_id]);
+  }, [doc.id, doc.video_id]);
 
   useLayoutEffect(() => {
     root.current!.innerHTML = html;
@@ -124,7 +169,7 @@ export default function VideoBody({ doc, highlights, onSelection, onMarkClick, o
       raf = requestAnimationFrame(frame);
       const elapsed = Math.min(100, now - lastFrame);
       lastFrame = now;
-      const t = player.current?.getCurrentTime?.();
+      const t = currentTime();
       if (t === undefined) return;
       if (t !== time) {
         // The first reading is only where the player starts, not playback.
@@ -229,7 +274,7 @@ export default function VideoBody({ doc, highlights, onSelection, onMarkClick, o
   const addTimeNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!noteText.trim()) return;
-    await onTimeNote(noteText.trim(), player.current?.getCurrentTime?.() ?? 0);
+    await onTimeNote(noteText.trim(), currentTime() ?? 0);
     setNoteText("");
   };
 
