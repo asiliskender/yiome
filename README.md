@@ -30,7 +30,7 @@ Select text and pick one of five colors, then add a note and tags. Every highlig
 
 ### Videos
 
-Highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump to that moment, or add a note at the current moment. The library shows each video's length. To make the video larger or smaller, open the text settings (the **T** button at the top) and pick a **Width**.
+Highlight lines of the transcript; each highlight keeps its timestamp. Click a line to jump to that moment, press `Space` to pause or play, or add a note at the current moment. The library shows each video's length. To make the video larger or smaller, open the text settings (the **T** button at the top) and pick a **Width**.
 
 <img src="docs/screenshot-video.png" alt="A YouTube talk on large language models with its transcript below; each highlight shows its timestamp in the panel on the right">
 
@@ -310,7 +310,7 @@ cd frontend && npm test             # frontend helpers
    | `feat!:` or `BREAKING CHANGE` in the description | `feat!: new data format` | 0.4.1 → **1**.0.0 |
    | `docs:`, `chore:`, `ci:`, `test:`, `refactor:`, `style:`, `perf:`, `build:` | `docs: new screenshots` | none |
 
-4. On `main` the Release workflow runs the checks again. For a new version it tags the commit (`v0.5.0`), publishes a GitHub release with notes, and pushes the image for Intel and ARM as `0.5.0`, `0.5` and `latest`.
+4. On `main` the Release workflow runs the checks again. For a new version it tags the commit (`v0.5.0`), publishes a GitHub release with that version's notes from [`CHANGELOG.md`](CHANGELOG.md), and pushes the image for Intel and ARM as `0.5.0`, `0.5` and `latest`.
 
 The Docker Hub page shows [`DOCKERHUB.md`](DOCKERHUB.md), a short version of this README; it is updated whenever that file changes.
 

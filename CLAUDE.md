@@ -20,6 +20,7 @@ A self-hosted read-later and highlighting app, similar to Readwise Reader. It sa
   - Say plainly what you could not verify.
 - **The owner reviews the UI visually and cares about polish.** They reject heavy styles. Ask before changing the visual direction.
 - **Keep this file up to date.** After every change and every decision the owner makes, update CLAUDE.md in the same pull request: new behavior, settings and shortcuts, product decisions, things that will bite the next person, and a line in History. Correct or remove what is no longer true. A pull request isn't finished until this is done.
+- **Every release has release notes** (from 0.3.5 on). A `fix:` or `feat:` pull request adds a `## X.Y.Z` section at the top of `CHANGELOG.md`, for the version its title will produce. `release.yml` puts that section on the GitHub release, above the generated list of pull requests; without a matching heading only that list is published. If the version changes before the merge, change the heading too. Write for the people who use yiome: what they can do now or what works again, in plain words, no code details.
 - **Keep user data in migrations.** Never delete documents, highlights or vault files the user did not ask to delete. Startup migrations convert old data in place (for example, Later moved to Inbox).
 
 ## Layout
@@ -42,8 +43,9 @@ A self-hosted read-later and highlighting app, similar to Readwise Reader. It sa
 - `.github/workflows/`:
   - `ci.yml`: backend tests, frontend tests and build, Docker build plus a health check.
   - `pr-title.yml`
-  - `release.yml`: on `main`, CI again, then tag, GitHub release and multi-arch push as `X.Y.Z` and `latest`. No `X.Y` tags: the owner wants only exact versions plus `latest`.
+  - `release.yml`: on `main`, CI again, then tag, GitHub release (notes from `CHANGELOG.md`) and multi-arch push as `X.Y.Z` and `latest`. No `X.Y` tags: the owner wants only exact versions plus `latest`.
   - `dockerhub-description.yml`: pushes `DOCKERHUB.md` to the Docker Hub overview.
+- `CHANGELOG.md`: release notes for every version, newest first.
 - `README.md`: the full guide, written for non-technical users step by step. Keep it that clear.
 - `DOCKERHUB.md`: the short version shown on Docker Hub. Images in it need absolute URLs.
 
@@ -74,7 +76,7 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
 - **`progress` means two things.** For articles and PDFs it is the scroll position. For videos it is the share of the video watched, saved by `VideoBody` while playing, and the player resumes from it. Scrolling never changes a video's progress. Videos last opened before 0.3.4 still hold a scroll-based value until they are played.
 - **The transcript follows the video in a `requestAnimationFrame` loop.** It writes `scrollTop` on every frame, so anything else that scrolls the reader must pause it through `holdUntil`. Saving the position uses a timer instead, because animation frames stop in background tabs.
 - **The reader bar covers the top 52px of the reader** (`--reader-bar-h`). Anything sticky or fixed there must sit below it or above its `z-index`. The video player and the show-sidebar button were both hidden behind it once.
-- **Page shortcuts go through `useHotkeys`.** It ignores keys pressed while typing, with Cmd/Ctrl/Alt, or while a dialog (`aria-modal`) is open. Destructive shortcuts must also ignore `e.repeat`, so holding a key doesn't delete one item after another. New shortcuts belong in `ShortcutsHelp.tsx` too.
+- **Page shortcuts go through `useHotkeys`.** It ignores keys pressed while typing, with Cmd/Ctrl/Alt, or while a dialog (`aria-modal`) is open. Destructive shortcuts must also ignore `e.repeat`, so holding a key doesn't delete one item after another. New shortcuts belong in `ShortcutsHelp.tsx` too. `Space` (play and pause, in `VideoBody`) leaves buttons reached with the keyboard alone; when the YouTube player has focus, the key goes to YouTube, not to us.
 - **Covers:** a PDF's cover is its first page, rendered with pypdfium2 to `files/thumbs/<file>.jpg` when the file is saved and served at `/api/documents/{id}/thumb`; the list API puts that URL in `image_url`. Articles without `og:image` use the first real picture in the body (`first_content_image` skips icons, logos and spacers). Older documents get both at startup (`backfill_covers`), which only sets `image_url`, never `content_html`.
 - **Feed items are documents with `in_library = 0`.** Saving, tagging or highlighting one sets `in_library = 1`.
 - **YouTube channel feeds return 503 for every client.** This is outside our control, so the README doesn't advertise them.
@@ -118,4 +120,4 @@ All of this happened on 2026-12-12 unless noted.
 9. On 2026-12-14, for 0.2.0: sort by length (Longest / Shortest, in minutes to read or watch), video lengths in the library, and Books as a shelf for PDFs.
 10. On 2026-12-15, for 0.3.0: real covers. PDFs and books show their first page; articles without an og:image use a picture from the article.
 11. On 2026-12-28, 0.3.1 to 0.3.4, mostly the video page: the player stays fully visible below the reader bar, the transcript scrolls smoothly with the speech, the sidebar can be reopened from the reader, and videos resume where they were left. The release build no longer runs the frontend under emulation.
-12. On 2026-12-28, for 0.3.5: Extra wide and XX wide in the Width setting, so videos can be larger on wide screens, deleting with `D`, and the rule to keep this file up to date.
+12. On 2026-12-28, for 0.3.5: Extra wide and XX wide in the Width setting, so videos can be larger on wide screens, deleting with `D`, `Space` to play and pause, and the rule to keep this file up to date. Release notes started in `CHANGELOG.md`, and the older GitHub releases got theirs too.

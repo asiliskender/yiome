@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { api, formatTime, type Doc, type Segment } from "../api";
+import { useHotkeys } from "../hooks";
 import { nodeAt, paintHighlights, scrollToHighlight, selectionOffsets } from "../highlighter";
 import { ease, resumeTime, segmentAt } from "./followScroll";
 import { handleMarkClick, paintable, selectionRect, type BodyHandle, type BodyProps } from "./types";
@@ -12,6 +13,7 @@ interface YTPlayer {
   getPlayerState(): number;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   playVideo(): void;
+  pauseVideo(): void;
   destroy(): void;
 }
 declare global {
@@ -224,6 +226,38 @@ export default function VideoBody({ doc, highlights, onSelection, onMarkClick, o
     player.current?.seekTo(t, true);
     player.current?.playVideo();
   };
+
+  // The button last clicked with the mouse. It keeps the focus, but Space is not meant for it.
+  const clicked = useRef<Element | null>(null);
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      clicked.current = (e.target as HTMLElement).closest("button, a, summary");
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Tab") clicked.current = null;
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  // Space plays and pauses, as on YouTube. While the player itself has focus, YouTube handles the key.
+  useHotkeys((e) => {
+    if (e.key !== " ") return;
+    const control = (e.target as HTMLElement).closest<HTMLElement>("button, a, summary");
+    if (control && control !== clicked.current) return; // Reached with the keyboard: Space presses it.
+    const p = player.current;
+    if (!p?.getPlayerState) return;
+    e.preventDefault();
+    control?.blur();
+    if (e.repeat) return;
+    const state = p.getPlayerState();
+    if (state === 1 || state === 3) p.pauseVideo();
+    else p.playVideo();
+  });
 
   useImperativeHandle(
     ref,

@@ -36,6 +36,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["N", "Highlight selection and add a note"],
       ["E / S", "Archive / favorite"],
       ["D", "Delete document"],
+      ["Space", "Play / pause video"],
       ["F", "Focus mode"],
       ["T", "Text settings"],
       ["O", "Open original"],
