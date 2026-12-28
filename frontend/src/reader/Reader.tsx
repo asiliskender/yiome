@@ -197,7 +197,12 @@ export default function Reader() {
 
   const deleteDoc = async () => {
     if (!doc || !confirm(`Delete "${doc.title}"? Its highlights will be deleted too.`)) return;
-    await api.deleteDocument(doc.id);
+    try {
+      await api.deleteDocument(doc.id);
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
     notifyChanged();
     navigate("/");
   };
@@ -234,6 +239,8 @@ export default function Reader() {
       patchDoc({ status: "inbox" });
     } else if (key === "s") {
       patchDoc({ favorite: !doc.favorite });
+    } else if (key === "d") {
+      if (!e.repeat) deleteDoc();
     } else if (key === "f") {
       setFocus((f) => !f);
     } else if (key === "t" && doc.kind !== "pdf" && doc.kind !== "note") {
@@ -315,7 +322,7 @@ export default function Reader() {
                 <button className={`icon-btn${showText ? " pressed" : ""}`} title="Text settings (T)" aria-label="Text settings" onClick={() => setShowText((v) => !v)}>
                   <Type size={17} />
                 </button>
-                {showText && <TextSettings prefs={textPrefs} onChange={updatePrefs} onClose={() => setShowText(false)} />}
+                {showText && <TextSettings prefs={textPrefs} video={doc.kind === "video"} onChange={updatePrefs} onClose={() => setShowText(false)} />}
               </div>
             )}
             <button className="icon-btn" title={focus ? "Exit focus mode (F)" : "Focus mode (F)"} aria-label="Focus mode" onClick={() => setFocus((f) => !f)}>
@@ -359,7 +366,7 @@ export default function Reader() {
                   )}
                   <hr />
                   <button className="danger" onClick={deleteDoc}>
-                    <Trash2 size={15} /> Delete document
+                    <Trash2 size={15} /> Delete document <kbd>D</kbd>
                   </button>
                 </div>
               )}

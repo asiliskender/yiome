@@ -17,6 +17,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["E", "Archive"],
       ["I", "Move to inbox"],
       ["S", "Favorite"],
+      ["D", "Delete"],
       ["/", "Search"],
     ],
   ],
@@ -25,6 +26,7 @@ const GROUPS: [string, [string, string][]][] = [
     [
       ["B", "Save to library"],
       ["E", "Mark as seen / new"],
+      ["D", "Remove from feed"],
     ],
   ],
   [
@@ -33,6 +35,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["H", "Highlight selection"],
       ["N", "Highlight selection and add a note"],
       ["E / S", "Archive / favorite"],
+      ["D", "Delete document"],
       ["F", "Focus mode"],
       ["T", "Text settings"],
       ["O", "Open original"],
