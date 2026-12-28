@@ -20,6 +20,7 @@
   --shadow-sm: 0 1px 2px rgba(16, 16, 20, 0.06);
   --shadow: 0 1px 3px rgba(16, 16, 20, 0.08), 0 8px 24px rgba(16, 16, 20, 0.08);
   --radius: 10px;
+  --reader-bar-h: 52px;
   --radius-sm: 7px;
 
   --hl-yellow: rgba(255, 212, 0, 0.42);
@@ -1379,20 +1380,34 @@ mark.hl.flash {
 }
 
 /* Video */
+.video-body {
+  container-type: inline-size;
+}
+.video-body > * {
+  /* Player height: 16:9 of the column, capped so short windows keep room for the transcript. */
+  --player-h: min(56.25cqi, 60vh);
+}
 .video-frame {
   position: sticky;
-  top: 0;
+  /* Stick below the reader bar, never behind it. */
+  top: var(--reader-bar-h);
   z-index: 5;
   background: var(--bg);
-  padding-bottom: 10px;
+  margin-top: -8px;
+  padding: 8px 0 10px;
 }
 .video-frame > div,
 .video-frame iframe {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  height: auto;
+  width: calc(var(--player-h) * 16 / 9);
+  height: var(--player-h);
+  margin: 0 auto;
   border-radius: var(--radius);
   display: block;
+}
+/* Scrolling to a line centers it in the space below the player. */
+.transcript .seg,
+.transcript mark {
+  scroll-margin-top: calc(var(--reader-bar-h) + var(--player-h) + 18px);
 }
 .time-note {
   display: flex;
@@ -1742,7 +1757,7 @@ mark.hl.flash {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 52px;
+  height: var(--reader-bar-h);
   padding: 0 16px;
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(8px);
