@@ -33,8 +33,9 @@ A self-hosted read-later and highlighting app, similar to Readwise Reader. It sa
 - `frontend/src/`: React 19, Vite, TypeScript, react-router, lucide-react, pdf.js.
   - `api.ts`: types, API client and formatting helpers (tested in `api.test.ts` with Vitest).
   - `reader/`: the article, PDF and video readers.
+    `VideoBody.tsx` runs the YouTube player and the transcript; `followScroll.ts` has its tested helpers.
   - `views/`: Library, Feeds, Highlights, Settings, SaveUrl.
-- `Dockerfile`: node build stage, then python:3.12-slim. The `VERSION` build arg becomes `YIOME_VERSION`, shown in `/api/health` and Settings.
+- `Dockerfile`: node build stage, then python:3.12-slim. The node stage runs on the build machine's own platform (`--platform=$BUILDPLATFORM`). The `VERSION` build arg becomes `YIOME_VERSION`, shown in `/api/health` and Settings.
 - `docker-compose.yml`: for users. It pulls the published image and keeps data in `./data`. Settings come from `.env`, see `.env.example`.
 - `docker-compose.dev.yml`: override that builds from source.
 - `.github/workflows/`:
@@ -69,6 +70,9 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
   - The vault path can't be picked from the UI: a container can't reach unmounted folders. The owner accepted mounting at `/vault`.
 - **Books are PDFs with `is_book = 1`**, not a separate kind: the `kind` CHECK constraint can't change without rebuilding the table. List filters treat `kind=book` and `kind=pdf` as two shelves (`_kind_clause` in `main.py`).
 - **Video length is `duration` in seconds.** It comes from the YouTube watch page, with the end of the transcript as a fallback. Videos saved before 0.2.0 get it at startup (`backfill_durations`).
+- **`progress` means two things.** For articles and PDFs it is the scroll position. For videos it is the share of the video watched, saved by `VideoBody` while playing, and the player resumes from it. Scrolling never changes a video's progress. Videos last opened before 0.3.4 still hold a scroll-based value until they are played.
+- **The transcript follows the video in a `requestAnimationFrame` loop.** It writes `scrollTop` on every frame, so anything else that scrolls the reader must pause it through `holdUntil`. Saving the position uses a timer instead, because animation frames stop in background tabs.
+- **The reader bar covers the top 52px of the reader** (`--reader-bar-h`). Anything sticky or fixed there must sit below it or above its `z-index`. The video player and the show-sidebar button were both hidden behind it once.
 - **Covers:** a PDF's cover is its first page, rendered with pypdfium2 to `files/thumbs/<file>.jpg` when the file is saved and served at `/api/documents/{id}/thumb`; the list API puts that URL in `image_url`. Articles without `og:image` use the first real picture in the body (`first_content_image` skips icons, logos and spacers). Older documents get both at startup (`backfill_covers`), which only sets `image_url`, never `content_html`.
 - **Feed items are documents with `in_library = 0`.** Saving, tagging or highlighting one sets `in_library = 1`.
 - **YouTube channel feeds return 503 for every client.** This is outside our control, so the README doesn't advertise them.
@@ -76,6 +80,8 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
 - **Caching:** `index.html` is served with `no-cache` and hashed assets as immutable. Without that, browsers kept showing old versions after updates.
 - **Docker Hub token:** the token in `DOCKERHUB_TOKEN` has Read & Write access. Updating the Docker Hub description needs Read, Write & Delete, otherwise that workflow fails with "Forbidden".
 - **The owner's local Docker login has been stale before.** Pulls then fail with "incorrect username or password", even for public images. The fix is `docker login` or `docker logout`.
+- **The owner's own yiome runs from `~/yiome`, not from this repository.** `docker compose up` in the repository folder starts an empty library in `./data`, which looks like lost data. Always give update commands as `cd ~/yiome && docker compose up -d`.
+- **Releases hung in `npm ci` under arm64 emulation** (0.3.1, probably 0.3.0 too). The frontend is now built without emulation, and the push job times out after 30 minutes. If it still hangs, cancel the run and use `gh run rerun <id> --failed`; the tag already exists, so the version stays the same.
 
 ## Product decisions (keep them unless the owner changes them)
 
@@ -107,3 +113,4 @@ All of this happened on 2026-12-12 unless noted.
 8. Detailed screenshots under each README feature, `DOCKERHUB.md` for the Docker Hub overview, this file. Releases now happen only for `fix:` and `feat:` commits.
 9. On 2026-12-14, for 0.2.0: sort by length (Longest / Shortest, in minutes to read or watch), video lengths in the library, and Books as a shelf for PDFs.
 10. On 2026-12-15, for 0.3.0: real covers. PDFs and books show their first page; articles without an og:image use a picture from the article.
+11. On 2026-12-28, 0.3.1 to 0.3.4, mostly the video page: the player stays fully visible below the reader bar, the transcript scrolls smoothly with the speech, the sidebar can be reopened from the reader, and videos resume where they were left. The release build no longer runs the frontend under emulation.
